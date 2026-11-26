@@ -92,6 +92,7 @@ public class ConversaConfiguration : IEntityTypeConfiguration<Conversa>
         b.Property(x => x.DataNascimentoInformada);
         b.Property(x => x.SexoBiologicoInformado).HasMaxLength(1);
         b.Property(x => x.HorariosOfertadosJson).HasColumnType("jsonb");
+        b.Property(x => x.PreferenciasBuscaJson).HasColumnType("jsonb");
         b.HasIndex(x => new { x.Telefone, x.Estado });
 
         // Varredura do job de expiração: conversas paradas, mais antigas primeiro.

@@ -141,8 +141,9 @@ public sealed class RegrasClinicaOptions
 
     /// <summary>
     /// Verdadeiro quando o texto livre do paciente cita a profissional pelo nome
-    /// ("sexta com a Inesângela"). Ignora o tratamento ("Dra.") e partículas curtas;
-    /// serve só para ordenar a oferta, nunca para esconder as demais.
+    /// ("sexta com a Inesângela"). Ignora o tratamento ("Dra.") e partículas curtas.
+    /// Na pergunta de preferência de médica, o resultado restringe a oferta à agenda
+    /// dela; no texto livre da pergunta antiga de dia e turno, só ordena.
     /// </summary>
     public static bool CitaProfissional(string nomeProfissional, string? texto)
     {

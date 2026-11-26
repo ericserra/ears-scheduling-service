@@ -54,9 +54,14 @@ Builder, disparado pelo gatilho "Label is added to a contact", faz a atribuiçã
 Um `staffId` configurável existe como reforço opcional.
 
 **A ordem da coleta é a da clínica**, não a que era conveniente para a Amplimed:
-para quem e com que idade, convênio, dia e turno, nome e data de nascimento.
-Profissional não é perguntado, porque a preferência é opcional e os horários já
-saem com o nome de quem atende.
+para quem e com que idade, convênio, preferências da busca, nome e data de
+nascimento. As preferências (atualizado em 26/11/2026, resposta da clínica às
+perguntas 24 e 30) são quatro perguntas: médica (opcional), turno, dia da semana
+e a partir de quando. Valem como filtro, não só como ordem: com médica escolhida
+só a agenda dela é oferecida, mesmo com poucas vagas; sem horário na preferência
+o bot pergunta se pode ampliar turno e dia (a médica e a data inicial ficam) e,
+se o paciente recusar, transfere para a Recepção. A lista tem até 10 horários e
+"outras datas" mostra a página seguinte.
 
 **O CPF deixou de ser obrigatório.** Ele não está na ordem da clínica, mas a
 Amplimed casa paciente por `idUnico` e depois por CPF + data de nascimento. A

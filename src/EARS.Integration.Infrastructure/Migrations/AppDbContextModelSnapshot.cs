@@ -176,6 +176,9 @@ namespace EARS.Integration.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<string>("PreferenciasBuscaJson")
+                        .HasColumnType("jsonb");
+
                     b.Property<string>("SexoBiologicoInformado")
                         .HasMaxLength(1)
                         .HasColumnType("character varying(1)");

@@ -5,9 +5,8 @@ namespace EARS.Integration.Domain.Enums;
 /// </summary>
 /// <remarks>
 /// A ordem segue a coleta definida pela clínica: o que precisa e para quem
-/// (idade), convênio, dia e turno, nome e data de nascimento. Médica de
-/// preferência não é perguntada — é opcional, e os horários já saem com o
-/// nome de quem atende.
+/// (idade), convênio, preferências da busca (médica, turno, dia da semana e a
+/// partir de quando), nome e data de nascimento.
 ///
 /// O CPF só entra quando nome e data de nascimento não resolvem o paciente na
 /// Amplimed, para não acrescentar atrito a quem já é cadastrado.
@@ -44,6 +43,20 @@ public enum EstadoConversa
     /// estados já gravados no banco.
     /// </summary>
     AguardandoSexoBiologico = 11,
+
+    /// <summary>
+    /// Perguntas de preferência da busca de horários, em ordem: médica, turno,
+    /// dia da semana e data inicial. Entram no fim da enum para não renumerar os
+    /// estados já gravados; <see cref="AguardandoDiaTurno"/> segue valendo para
+    /// as conversas que já estavam no meio dessa pergunta antes da mudança.
+    /// </summary>
+    AguardandoProfissional = 12,
+    AguardandoTurno = 13,
+    AguardandoDiaSemana = 14,
+    AguardandoAPartirDe = 15,
+
+    /// <summary>Nenhum horário na preferência: pergunta se pode ampliar a busca.</summary>
+    AguardandoAmpliarBusca = 16,
 
     Concluida = 20,
     TransferidaParaHumano = 21,

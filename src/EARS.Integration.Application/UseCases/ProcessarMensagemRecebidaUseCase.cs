@@ -28,8 +28,10 @@ public sealed record OpcaoHorario(
 /// atendimento é devolvida sem tratamento, para o fluxo seguir com ela.
 ///
 /// A ordem da coleta é a que a clínica definiu: para quem e com que idade,
-/// convênio, dia e turno, nome e data de nascimento. Profissional não é
-/// perguntado — é preferência opcional, e os horários já saem nomeados.
+/// convênio, preferências da busca (médica, turno, dia da semana e a partir de
+/// quando), nome e data de nascimento. As preferências são filtro, não só
+/// ordem: com médica escolhida, a oferta mostra só a agenda dela; sem horário
+/// na preferência, o bot oferece ampliar turno e dia antes de passar à Recepção.
 /// O CPF só aparece quando nome e data de nascimento não desempatam.
 /// </remarks>
 public sealed class ProcessarMensagemRecebidaUseCase(
@@ -164,13 +166,30 @@ public sealed class ProcessarMensagemRecebidaUseCase(
                 await TratarConvenioAsync(conversa, texto, ct);
                 break;
 
+            // Conversas que já estavam nesta pergunta antes das preferências estruturadas.
             case EstadoConversa.AguardandoDiaTurno:
                 conversa.RegistrarPreferencia(texto);
-                await Responder(conversa,
-                    conversa.PacienteEhOContato == true
-                        ? "Qual o seu nome completo?"
-                        : "Qual o nome completo do paciente?", ct);
-                conversa.TransicionarPara(EstadoConversa.AguardandoNomePaciente);
+                await PerguntarNomeAsync(conversa, ct);
+                break;
+
+            case EstadoConversa.AguardandoProfissional:
+                await TratarProfissionalAsync(conversa, texto, ct);
+                break;
+
+            case EstadoConversa.AguardandoTurno:
+                await TratarTurnoAsync(conversa, texto, ct);
+                break;
+
+            case EstadoConversa.AguardandoDiaSemana:
+                await TratarDiaSemanaAsync(conversa, texto, ct);
+                break;
+
+            case EstadoConversa.AguardandoAPartirDe:
+                await TratarAPartirDeAsync(conversa, texto, ct);
+                break;
+
+            case EstadoConversa.AguardandoAmpliarBusca:
+                await TratarAmpliarBuscaAsync(conversa, texto, ct);
                 break;
 
             case EstadoConversa.AguardandoNomePaciente:
@@ -266,9 +285,147 @@ public sealed class ProcessarMensagemRecebidaUseCase(
 
         conversa.RegistrarConvenio(convenio);
 
+        await Responder(conversa, PerguntaProfissional, ct);
+        conversa.TransicionarPara(EstadoConversa.AguardandoProfissional);
+    }
+
+    // -----------------------------------------------------------------------
+    // Preferências da busca de horários
+    // -----------------------------------------------------------------------
+
+    private const string PerguntaProfissional =
+        "Você já tem preferência por alguma médica? Se tiver, me diga o nome. Se não, responda tanto faz.";
+
+    private const string PerguntaTurno =
+        "Qual turno fica melhor para você?\n1. Manhã\n2. Tarde\n3. Tanto faz";
+
+    private const string PerguntaDiaSemana =
+        "Tem algum dia da semana de preferência? Por exemplo: terça ou quinta. Se for indiferente, responda tanto faz.";
+
+    private const string PerguntaAPartirDe =
+        "A partir de quando você quer a consulta?\n1. O quanto antes\n2. A partir da próxima semana\n" +
+        "Ou digite uma data, por exemplo: 10/12.";
+
+    private static readonly JsonSerializerOptions JsonDePreferencias = new(JsonSerializerDefaults.General);
+
+    private static PreferenciasDeBusca LerPreferencias(Conversa conversa) =>
+        string.IsNullOrWhiteSpace(conversa.PreferenciasBuscaJson)
+            ? new PreferenciasDeBusca()
+            : JsonSerializer.Deserialize<PreferenciasDeBusca>(conversa.PreferenciasBuscaJson, JsonDePreferencias)
+              ?? new PreferenciasDeBusca();
+
+    private static void SalvarPreferencias(Conversa conversa, PreferenciasDeBusca preferencias) =>
+        conversa.RegistrarPreferenciasBusca(JsonSerializer.Serialize(preferencias, JsonDePreferencias));
+
+    private async Task PerguntarNomeAsync(Conversa conversa, CancellationToken ct)
+    {
         await Responder(conversa,
-            "Que dia e turno ficam melhores para você? Por exemplo: terça de manhã.", ct);
-        conversa.TransicionarPara(EstadoConversa.AguardandoDiaTurno);
+            conversa.PacienteEhOContato == true
+                ? "Qual o seu nome completo?"
+                : "Qual o nome completo do paciente?", ct);
+        conversa.TransicionarPara(EstadoConversa.AguardandoNomePaciente);
+    }
+
+    private async Task TratarProfissionalAsync(Conversa conversa, string texto, CancellationToken ct)
+    {
+        var preferencias = LerPreferencias(conversa);
+
+        preferencias = preferencias with
+        {
+            Profissional = InterpretadorDePreferencias.SemPreferencia(texto) ? null : texto,
+            Pagina = 0,
+        };
+        SalvarPreferencias(conversa, preferencias);
+
+        // Voltou aqui porque a médica citada não tem agenda: as demais respostas
+        // já existem, então vai direto à oferta.
+        if (preferencias.Coletadas)
+        {
+            await OfertarHorariosAsync(conversa, ct);
+            return;
+        }
+
+        await Responder(conversa, PerguntaTurno, ct);
+        conversa.TransicionarPara(EstadoConversa.AguardandoTurno);
+    }
+
+    private async Task TratarTurnoAsync(Conversa conversa, string texto, CancellationToken ct)
+    {
+        if (!InterpretadorDePreferencias.TentarLerTurno(texto, out var turno))
+        {
+            await Responder(conversa,
+                "Não entendi. Responda 1 para manhã, 2 para tarde ou 3 para tanto faz.", ct);
+            return;
+        }
+
+        SalvarPreferencias(conversa, LerPreferencias(conversa) with { Turno = turno });
+
+        await Responder(conversa, PerguntaDiaSemana, ct);
+        conversa.TransicionarPara(EstadoConversa.AguardandoDiaSemana);
+    }
+
+    private async Task TratarDiaSemanaAsync(Conversa conversa, string texto, CancellationToken ct)
+    {
+        if (!InterpretadorDePreferencias.TentarLerDiasDaSemana(texto, out var dias))
+        {
+            await Responder(conversa,
+                "Não entendi. Me diga o dia da semana, por exemplo terça ou quinta, ou responda tanto faz.", ct);
+            return;
+        }
+
+        SalvarPreferencias(conversa, LerPreferencias(conversa) with { DiasSemana = dias.Count == 0 ? null : dias });
+
+        await Responder(conversa, PerguntaAPartirDe, ct);
+        conversa.TransicionarPara(EstadoConversa.AguardandoAPartirDe);
+    }
+
+    private async Task TratarAPartirDeAsync(Conversa conversa, string texto, CancellationToken ct)
+    {
+        if (!InterpretadorDePreferencias.TentarLerAPartirDe(texto, relogio.HojeLocal, out var data))
+        {
+            await Responder(conversa,
+                "Não entendi a data. Responda 1 para o quanto antes, 2 para a próxima semana, " +
+                "ou digite uma data que ainda não passou, por exemplo 10/12.", ct);
+            return;
+        }
+
+        SalvarPreferencias(conversa, LerPreferencias(conversa) with
+        {
+            APartirDe = data > relogio.HojeLocal ? data : null,
+            Coletadas = true,
+        });
+
+        await PerguntarNomeAsync(conversa, ct);
+    }
+
+    /// <summary>
+    /// Resposta ao "posso ampliar?": SIM solta turno e dia da semana. A médica
+    /// escolhida e a data inicial continuam valendo.
+    /// </summary>
+    private async Task TratarAmpliarBuscaAsync(Conversa conversa, string texto, CancellationToken ct)
+    {
+        var alvo = RegrasClinicaOptions.Normalizar(texto);
+
+        var sim = EhSim(texto) || alvo is "1" or "quero" or "claro" or "amplia" or "ampliar"
+                  || alvo.StartsWith("sim", StringComparison.Ordinal);
+        var nao = alvo is "nao" or "n" or "2" || alvo.StartsWith("nao", StringComparison.Ordinal);
+
+        if (!sim && !nao)
+        {
+            await Responder(conversa, "Não entendi. Posso ampliar a busca? Responda SIM ou NÃO.", ct);
+            return;
+        }
+
+        if (nao)
+        {
+            await TransferirAsync(conversa,
+                "Sem horário na preferência do paciente e ele não quis ampliar a busca.",
+                ct, avisarPaciente: true);
+            return;
+        }
+
+        SalvarPreferencias(conversa, LerPreferencias(conversa) with { Ampliada = true, Pagina = 0 });
+        await OfertarHorariosAsync(conversa, ct);
     }
 
     // -----------------------------------------------------------------------
@@ -395,18 +552,23 @@ public sealed class ProcessarMensagemRecebidaUseCase(
     // -----------------------------------------------------------------------
 
     /// <summary>
-    /// Monta a oferta já filtrada pela grade etária da clínica: para criança,
-    /// só os profissionais que atendem criança. A preferência de dia e turno
-    /// ordena, mas não elimina — ficar sem opção nenhuma é pior do que
-    /// oferecer um horário fora da preferência.
+    /// Monta a oferta já filtrada pela grade etária da clínica (para criança, só
+    /// os profissionais que atendem criança) e pelas preferências do paciente:
+    /// médica escolhida, turno, dia da semana e data inicial. Com médica
+    /// escolhida a oferta é só dela, mesmo que sobrem poucas vagas; sem horário
+    /// na preferência, o paciente decide se amplia turno e dia. A lista sai em
+    /// ordem de data, em páginas, e "outras datas" avança a página.
     /// </summary>
     private async Task OfertarHorariosAsync(Conversa conversa, CancellationToken ct)
     {
+        var preferencias = LerPreferencias(conversa);
+
         var hoje = relogio.HojeLocal;
-        var ate = hoje.AddDays(_opcoes.DiasHorizonteOferta);
+        var de = preferencias.APartirDe is { } desde && desde > hoje ? desde : hoje;
+        var ate = de.AddDays(_opcoes.DiasHorizonteOferta);
 
         var profissionais = await agendamentoClient.ListarProfissionaisAsync(
-            new FiltroProfissionais(hoje, ate), ct);
+            new FiltroProfissionais(de, ate), ct);
 
         var elegiveis = profissionais
             .Where(p => _regras.AtendeIdade(p.Nome, conversa.IdadePaciente))
@@ -420,53 +582,133 @@ public sealed class ProcessarMensagemRecebidaUseCase(
             return;
         }
 
-        var candidatos = new List<OpcaoHorario>();
+        var escolhidas = elegiveis;
+        var medicaEscolhida = !string.IsNullOrWhiteSpace(preferencias.Profissional);
 
-        foreach (var profissional in elegiveis)
+        if (medicaEscolhida)
+        {
+            escolhidas = elegiveis
+                .Where(p => RegrasClinicaOptions.CitaProfissional(p.Nome, preferencias.Profissional))
+                .ToList();
+
+            if (escolhidas.Count == 0)
+            {
+                await Responder(conversa,
+                    $"Não encontrei horários abertos com \"{preferencias.Profissional}\" para este paciente. " +
+                    "Me diga o nome de outra médica ou responda tanto faz para ver todas.", ct);
+                SalvarPreferencias(conversa, preferencias with { Profissional = null, Pagina = 0 });
+                conversa.TransicionarPara(EstadoConversa.AguardandoProfissional);
+                return;
+            }
+        }
+
+        var todos = new List<OpcaoHorario>();
+
+        foreach (var profissional in escolhidas)
         {
             ct.ThrowIfCancellationRequested();
 
             var horarios = await agendamentoClient.ListarHorariosDisponiveisAsync(
-                profissional.CodigoProfissional, hoje, ate, ct);
+                profissional.CodigoProfissional, de, ate, ct);
 
-            candidatos.AddRange(horarios
-                .Where(h => h.Inicio > relogio.AgoraLocal)
+            todos.AddRange(horarios
+                .Where(h => h.Inicio > relogio.AgoraLocal && DateOnly.FromDateTime(h.Inicio.Date) >= de)
                 .Select(h => new OpcaoHorario(
                     h.IdHorario, h.CodigoProfissional, profissional.Nome, h.Inicio)));
         }
 
-        if (candidatos.Count == 0)
+        if (todos.Count == 0)
         {
+            if (medicaEscolhida)
+            {
+                await Responder(conversa,
+                    $"{string.Join(" e ", escolhidas.Select(p => p.Nome))} não tem horário livre " +
+                    $"nos próximos {_opcoes.DiasHorizonteOferta} dias a partir de {de:dd/MM}.", ct);
+            }
+
             await TransferirAsync(conversa, "Nenhum horário livre no período consultado.",
                 ct, avisarPaciente: true);
             return;
         }
 
-        var oferta = candidatos
+        var filtrados = todos.Where(h => preferencias.CasaCom(h.Inicio)).ToList();
+
+        if (filtrados.Count == 0)
+        {
+            var quem = medicaEscolhida ? $" com {string.Join(" e ", escolhidas.Select(p => p.Nome))}" : string.Empty;
+            var filtro = InterpretadorDePreferencias.Descrever(preferencias, hoje);
+
+            await Responder(conversa,
+                $"Não encontrei horários{quem}{(filtro.Length > 0 ? " " + filtro : string.Empty)}. " +
+                (medicaEscolhida
+                    ? "Posso ampliar a busca para outros turnos e dias, mantendo a médica? Responda SIM ou NÃO."
+                    : "Posso ampliar a busca para outros turnos e dias? Responda SIM ou NÃO."), ct);
+
+            conversa.TransicionarPara(EstadoConversa.AguardandoAmpliarBusca);
+            return;
+        }
+
+        // Em ordem de data. O texto livre de quem estava na pergunta antiga de dia
+        // e turno ainda ordena, para não mudar a oferta de conversas em andamento.
+        var ordenados = filtrados
             .OrderByDescending(h =>
                 CasaComAPreferencia(h.Inicio, conversa.PreferenciaDiaTurno)
-                // Pesa mais que dia e turno somados (máximo 2): quem cita a médica quer
-                // a agenda dela, mesmo que outra tenha um horário mais cedo.
                 + (RegrasClinicaOptions.CitaProfissional(h.ProfissionalNome, conversa.PreferenciaDiaTurno) ? 3 : 0))
             .ThenBy(h => h.Inicio)
-            .Take(_opcoes.MaxHorariosOfertados)
             .ToList();
+
+        var tamanho = Math.Max(1, _opcoes.MaxHorariosOfertados);
+        var primeiro = preferencias.Pagina * tamanho;
+
+        if (primeiro >= ordenados.Count)
+        {
+            // Pediu "outras datas" sem haver mais: a lista anterior segue valendo.
+            await Responder(conversa,
+                "Esses são todos os horários que encontrei nesse período. Escolha um da lista acima " +
+                "ou escreva ATENDENTE para falar com a nossa equipe.", ct);
+            SalvarPreferencias(conversa, preferencias with { Pagina = Math.Max(0, preferencias.Pagina - 1) });
+            return;
+        }
+
+        var oferta = ordenados.Skip(primeiro).Take(tamanho).ToList();
+        var temMais = ordenados.Count > primeiro + tamanho;
 
         conversa.RegistrarHorariosOfertados(JsonSerializer.Serialize(oferta));
 
         var linhas = oferta.Select((h, i) =>
-            $"{i + 1}. {h.ProfissionalNome} — {h.Inicio:dd/MM} às {h.Inicio:HH:mm}");
+            $"{i + 1}. {h.ProfissionalNome} — {NomeCurtoDoDia(h.Inicio)} {h.Inicio:dd/MM} às {h.Inicio:HH:mm}");
+
+        var filtroAplicado = preferencias.Ampliada ? string.Empty : InterpretadorDePreferencias.Descrever(preferencias, hoje);
+
+        var abertura = preferencias.Pagina > 0
+            ? "Mais horários livres:"
+            : filtroAplicado.Length > 0
+                ? $"Estes horários estão livres {filtroAplicado}:"
+                : "Estes horários estão livres:";
 
         await Responder(conversa,
-            "Estes horários estão livres:\n" + string.Join('\n', linhas) +
-            "\n\nResponda com o número da opção.", ct);
+            abertura + "\n" + string.Join('\n', linhas) +
+            "\n\nResponda com o número da opção." +
+            (temMais ? " Para ver mais datas, responda OUTRAS DATAS." : string.Empty), ct);
 
         conversa.TransicionarPara(EstadoConversa.AguardandoEscolhaHorario);
     }
 
+    private static string NomeCurtoDoDia(DateTimeOffset inicio) => inicio.DayOfWeek switch
+    {
+        DayOfWeek.Sunday => "dom",
+        DayOfWeek.Monday => "seg",
+        DayOfWeek.Tuesday => "ter",
+        DayOfWeek.Wednesday => "qua",
+        DayOfWeek.Thursday => "qui",
+        DayOfWeek.Friday => "sex",
+        _ => "sáb",
+    };
+
     /// <summary>
-    /// Casamento grosseiro da preferência: turno e dia da semana escritos em
-    /// texto livre. Serve para ordenar, não para decidir.
+    /// Casamento grosseiro da preferência escrita em texto livre. Só ordena, e só
+    /// para conversas que responderam a pergunta antiga de dia e turno; as demais
+    /// guardam a preferência estruturada em <see cref="PreferenciasDeBusca"/>.
     /// </summary>
     private static int CasaComAPreferencia(DateTimeOffset inicio, string? preferencia)
     {
@@ -493,11 +735,22 @@ public sealed class ProcessarMensagemRecebidaUseCase(
         Conversa conversa, MensagemRecebida mensagem, CancellationToken ct)
     {
         var oferta = Desserializar<OpcaoHorario>(conversa.HorariosOfertadosJson);
+
+        if (InterpretadorDePreferencias.PedeOutrasDatas(mensagem.Texto))
+        {
+            var atuais = LerPreferencias(conversa);
+            SalvarPreferencias(conversa, atuais with { Pagina = atuais.Pagina + 1 });
+            await OfertarHorariosAsync(conversa, ct);
+            return;
+        }
+
         var escolha = InterpretarEscolha(mensagem, oferta.Count);
 
         if (escolha is null)
         {
-            await Responder(conversa, "Não entendi a escolha. Responda com o número da opção.", ct);
+            await Responder(conversa,
+                "Não entendi a escolha. Responda com o número da opção" +
+                (oferta.Count > 0 ? " ou OUTRAS DATAS para ver mais horários." : "."), ct);
             return;
         }
 
@@ -516,6 +769,7 @@ public sealed class ProcessarMensagemRecebidaUseCase(
         if (aindaLivres.All(h => h.IdHorario != horario.IdHorario))
         {
             await Responder(conversa, "Esse horário acabou de ser ocupado. Vou buscar outras opções.", ct);
+            SalvarPreferencias(conversa, LerPreferencias(conversa) with { Pagina = 0 });
             await OfertarHorariosAsync(conversa, ct);
             return;
         }

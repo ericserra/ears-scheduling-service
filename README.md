@@ -6,7 +6,11 @@ operado via **SleekFlow**.
 Dois fluxos:
 
 1. **Agendamento pela conversa** — o paciente marca consulta pelo WhatsApp e o horário
-   é gravado direto na agenda da Amplimed.
+   é gravado direto na agenda da Amplimed. Depois do convênio o bot pergunta médica
+   (opcional), turno, dia da semana e a partir de quando; as respostas filtram a
+   busca. Com médica escolhida só a agenda dela é oferecida; sem horário na
+   preferência o bot oferece ampliar turno e dia. A lista tem até 10 horários e
+   "outras datas" mostra a página seguinte.
 2. **Confirmação de véspera (D-1)** — rotina diária envia template com botões
    Confirmar / Remarcar / Cancelar e atualiza o agendamento conforme a resposta.
    O clique não age de imediato: o bot pergunta "Você deseja confirmar/cancelar/
@@ -94,7 +98,7 @@ Parâmetros de automação ajustáveis sem recompilar:
 |---|---|---|
 | `Automacao__CronConfirmacao` | `0 0 17 * * ?` | horário do disparo D-1 |
 | `Automacao__CronLembrete` | `0 30 7 * * ?` | horário do lembrete único |
-| `Automacao__MaxHorariosOfertados` | `5` | opções mostradas ao paciente |
+| `Automacao__MaxHorariosOfertados` | `10` | opções por página mostradas ao paciente ("outras datas" mostra a seguinte) |
 | `Automacao__ExpiracaoConversa` | `06:00:00` | inatividade que encerra a conversa |
 | `Automacao__LeituraAgendaViaApi` | `true` | cenário A ou B da Cláusula 3ª — ver ADR 0002 |
 | `Automacao__CronSincronizacaoAgenda` | `0 0/15 * * * ?` | polling da agenda (a Amplimed não tem webhook) |

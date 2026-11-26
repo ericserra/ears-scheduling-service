@@ -77,10 +77,16 @@ public class Conversa : EntidadeBase
     /// quem atende. O paciente responde com o número da opção, então a lista
     /// precisa sobreviver entre turnos.
     ///
-    /// Não há campo de profissional escolhido: a clínica trata a preferência
-    /// de médica como opcional, e o motor não pergunta.
+    /// A médica de preferência, quando existe, fica em <see cref="PreferenciasBuscaJson"/>.
     /// </summary>
     public string? HorariosOfertadosJson { get; private set; }
+
+    /// <summary>
+    /// <see cref="ValueObjects.PreferenciasDeBusca"/> em JSON: médica, turno, dias
+    /// da semana, data inicial e a página da lista. Nulo nas conversas que não
+    /// passaram pelas perguntas (remarcação, e as anteriores a esta coleta).
+    /// </summary>
+    public string? PreferenciasBuscaJson { get; private set; }
 
     public void TransicionarPara(EstadoConversa estado)
     {
@@ -104,6 +110,7 @@ public class Conversa : EntidadeBase
     public void Expirar() => TransicionarPara(EstadoConversa.Expirada);
     public void VincularPaciente(Guid pacienteId) { PacienteId = pacienteId; Tocar(); }
     public void RegistrarHorariosOfertados(string json) { HorariosOfertadosJson = json; Tocar(); }
+    public void RegistrarPreferenciasBusca(string json) { PreferenciasBuscaJson = json; Tocar(); }
 
     public void TransferirParaHumano() => TransicionarPara(EstadoConversa.TransferidaParaHumano);
 

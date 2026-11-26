@@ -44,8 +44,11 @@ public sealed class AutomacaoOptions
     /// <summary>Fim da janela permitida para envio (hora local).</summary>
     public int JanelaEnvioFimHora { get; set; } = 20;
 
-    /// <summary>Quantidade de opções de horário ofertadas ao paciente.</summary>
-    public int MaxHorariosOfertados { get; set; } = 5;
+    /// <summary>
+    /// Quantidade de opções de horário por página ofertada ao paciente; "outras
+    /// datas" mostra a página seguinte.
+    /// </summary>
+    public int MaxHorariosOfertados { get; set; } = 10;
 
     /// <summary>Horizonte de busca de horários livres na oferta ao paciente, em dias.</summary>
     public int DiasHorizonteOferta { get; set; } = 30;
