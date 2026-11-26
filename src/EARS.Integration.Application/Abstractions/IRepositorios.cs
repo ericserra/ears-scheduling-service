@@ -60,6 +60,14 @@ public interface IAgendamentoRepository
     Task<Agendamento?> ObterAtivoMaisRecentePorTelefoneAsync(string telefone, CancellationToken ct = default);
 
     /// <summary>
+    /// Consultas futuras do telefone que já receberam a confirmação D-1 e seguem
+    /// Agendadas, da mais próxima para a mais distante. Com mais de uma, o botão
+    /// do template não diz de qual consulta é, e o paciente precisa escolher.
+    /// </summary>
+    Task<IReadOnlyList<Agendamento>> ListarAguardandoRespostaPorTelefoneAsync(
+        string telefone, DateTimeOffset aPartirDe, CancellationToken ct = default);
+
+    /// <summary>
     /// Consultas futuras do telefone ainda por confirmar (Agendado ou NaoConfirmado),
     /// da mais próxima para a mais distante. Serve para decidir se um "confirmar"
     /// sem template tem um alvo único.

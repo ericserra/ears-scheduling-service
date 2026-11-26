@@ -49,8 +49,29 @@ public sealed class ProcessarRespostaConfirmacaoUseCase(
 
     public async Task<bool> ExecutarAsync(MensagemRecebida mensagem, CancellationToken ct = default)
     {
-        var agendamento = await agendamentos
-            .ObterAtivoMaisRecentePorTelefoneAsync(mensagem.Telefone, ct);
+        // O botão do template não diz de qual consulta é. Com uma só pendente no
+        // número não há dúvida; com mais de uma, o paciente escolhe, em vez de o
+        // serviço agir sempre sobre a última confirmação enviada.
+        var aguardando = await agendamentos
+            .ListarAguardandoRespostaPorTelefoneAsync(mensagem.Telefone, relogio.AgoraUtc, ct);
+        var varias = aguardando is { Count: > 1 };
+
+        Agendamento? agendamento;
+
+        if (varias)
+        {
+            var escolha = await EscolherConsultaAsync(aguardando, mensagem, ct);
+            if (escolha is null) return true;
+
+            (agendamento, mensagem) = escolha.Value;
+        }
+        else
+        {
+            agendamento = await agendamentos
+                .ObterAtivoMaisRecentePorTelefoneAsync(mensagem.Telefone, ct);
+        }
+
+        var outrasAguardando = varias ? aguardando.Count - 1 : 0;
 
         if (agendamento is null || agendamento.ConfirmacaoEnviadaEm is null)
         {
@@ -98,8 +119,18 @@ public sealed class ProcessarRespostaConfirmacaoUseCase(
                 agendamento.Confirmar();
                 await PropagarStatusAsync(agendamento, StatusAmplimed.Confirmado, ct);
                 await sleekFlow.EnviarTextoAsync(mensagem.Telefone,
-                    "Consulta confirmada. Até breve!", ct);
-                await LiberarEtiquetaAsync(agendamento, mensagem.Telefone, ct);
+                    outrasAguardando == 0
+                        ? "Consulta confirmada. Até breve!"
+                        : $"Consulta de {Quando(agendamento)} confirmada. " +
+                          (outrasAguardando == 1
+                              ? "Falta responder à outra consulta: é só tocar nos botões da mensagem dela."
+                              : "Faltam as outras consultas: é só tocar nos botões da mensagem de cada uma."),
+                    ct);
+                // Com outra consulta ainda esperando resposta, a etiqueta fica: é ela
+                // que mantém a conversa da confirmação aberta. O job de expiração a
+                // remove se o paciente não responder.
+                if (outrasAguardando == 0)
+                    await LiberarEtiquetaAsync(agendamento, mensagem.Telefone, ct);
                 break;
 
             case RespostaConfirmacao.Cancelar:
@@ -143,6 +174,135 @@ public sealed class ProcessarRespostaConfirmacaoUseCase(
 
         await uow.SalvarAsync(ct);
         return true;
+    }
+
+    // -----------------------------------------------------------------------
+    // Mais de uma consulta aguardando resposta no mesmo número
+    // -----------------------------------------------------------------------
+
+    /// <summary>
+    /// Id dos botões de "qual consulta?": <c>escolher:{acao}:{idDoAgendamentoSemHifens}</c>.
+    /// Carrega a ação junto, então a escolha não depende de estado guardado.
+    /// </summary>
+    public const string PrefixoEscolha = "escolher:";
+
+    /// <summary>Quantas consultas cabem nos botões (limite do WhatsApp).</summary>
+    private const int MaximoDeOpcoes = 3;
+
+    /// <summary>
+    /// Decide sobre qual consulta a mensagem age. Devolve <c>null</c> quando só foi
+    /// preciso perguntar: a pergunta já saiu e nada mais a fazer agora.
+    /// </summary>
+    private async Task<(Agendamento Alvo, MensagemRecebida Mensagem)?> EscolherConsultaAsync(
+        IReadOnlyList<Agendamento> aguardando, MensagemRecebida mensagem, CancellationToken ct)
+    {
+        // 1. O paciente tocou na consulta: segue o fluxo normal já com a ação dela,
+        //    que ainda passa pela segunda confirmação (Sim ou Não).
+        if (TentarLerEscolha(mensagem, aguardando, out var escolhida, out var acao))
+            return (escolhida, mensagem with { BotaoPayload = acao, Texto = null });
+
+        // 2. Sim ou Não vale para a consulta cuja pergunta está aberta.
+        if (InterpretarSimNao(mensagem) is not null)
+        {
+            var agora = relogio.AgoraUtc;
+            var comPergunta = aguardando
+                .Where(a => a.AcaoPendenteVigente(agora, ValidadeDaPergunta) is not null)
+                .OrderByDescending(a => a.AcaoPendenteEm)
+                .FirstOrDefault();
+
+            if (comPergunta is not null) return (comPergunta, mensagem);
+        }
+
+        // 3. Confirmar, cancelar ou reagendar sem dizer qual consulta: pergunta.
+        var resposta = Interpretar(mensagem);
+
+        if (resposta is RespostaConfirmacao.Confirmar or RespostaConfirmacao.Cancelar or RespostaConfirmacao.Remarcar)
+        {
+            await PerguntarQualConsultaAsync(aguardando, resposta, mensagem.Telefone, ct);
+
+            await logs.AdicionarAsync(new MensagemLog(
+                mensagem.Telefone, TipoMensagem.Recebida, null,
+                mensagem.BotaoPayload ?? mensagem.Texto ?? string.Empty,
+                null, sucesso: true), ct);
+
+            await uow.SalvarAsync(ct);
+            return null;
+        }
+
+        // 4. Não entendemos: segue o caminho de sempre, que leva a recepção se insistir.
+        return (aguardando[0], mensagem);
+    }
+
+    private static bool TentarLerEscolha(
+        MensagemRecebida mensagem, IReadOnlyList<Agendamento> aguardando,
+        out Agendamento escolhida, out string acao)
+    {
+        escolhida = null!;
+        acao = string.Empty;
+
+        var payload = mensagem.BotaoPayload?.Trim();
+        if (payload is null || !payload.StartsWith(PrefixoEscolha, StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        var partes = payload[PrefixoEscolha.Length..].Split(':');
+        if (partes.Length != 2 || !Guid.TryParseExact(partes[1], "N", out var id)) return false;
+
+        var nomeDaAcao = partes[0].ToLowerInvariant();
+        if (AcaoParaResposta(nomeDaAcao) == RespostaConfirmacao.NaoCompreendida) return false;
+
+        var alvo = aguardando.FirstOrDefault(a => a.Id == id);
+        if (alvo is null) return false;
+
+        escolhida = alvo;
+        acao = nomeDaAcao;
+        return true;
+    }
+
+    private async Task PerguntarQualConsultaAsync(
+        IReadOnlyList<Agendamento> aguardando, RespostaConfirmacao acao, string telefone, CancellationToken ct)
+    {
+        var nomeDaAcao = NomeDaAcao(acao);
+        var verbo = acao switch
+        {
+            RespostaConfirmacao.Confirmar => "confirmar",
+            RespostaConfirmacao.Cancelar => "cancelar",
+            _ => "reagendar"
+        };
+
+        var opcoes = aguardando.Take(MaximoDeOpcoes).ToList();
+
+        var linhas = string.Join("\n", opcoes.Select(a =>
+            $"• {Quando(a)}, {a.ProfissionalNome}" +
+            (string.IsNullOrWhiteSpace(a.Paciente?.Nome) ? "" : $" ({a.Paciente!.Nome})")));
+
+        var titulos = opcoes.Select(Hora).ToList();
+        var repetidos = titulos.Distinct().Count() < titulos.Count;
+
+        var botoes = opcoes
+            .Select((a, i) => new BotaoResposta(
+                $"{PrefixoEscolha}{nomeDaAcao}:{a.Id:N}",
+                repetidos ? $"{i + 1}) {titulos[i]}" : titulos[i]))
+            .ToList();
+
+        var texto = $"Você tem {aguardando.Count} consultas aguardando resposta:\n{linhas}\n\n" +
+                    $"Qual delas você quer {verbo}?";
+
+        var envio = await sleekFlow.EnviarBotoesAsync(new EnvioBotoesRequest(telefone, texto, botoes), ct);
+        if (envio is { Sucesso: true }) return;
+
+        // Sem botões não há como escolher; a recepção resolve em vez de adivinharmos.
+        logger.LogWarning(
+            "Botões de escolha da consulta não saíram para {Telefone} ({Erro}); encaminhando à recepção.",
+            telefone, envio?.Erro ?? "sem resposta");
+
+        await sleekFlow.EnviarTextoAsync(telefone,
+            "Recebi sua resposta! Nossa equipe vai conferir suas consultas e continuar com você por aqui.", ct);
+        await sleekFlow.TransferirParaAtendimentoAsync(telefone,
+            $"RESPOSTA À CONFIRMAÇÃO ({verbo}) — o paciente tem {aguardando.Count} consultas aguardando resposta " +
+            "e não foi possível perguntar qual. Conferir com ele:\n" + linhas, ct);
+
+        foreach (var a in aguardando) a.MarcarEtiquetaConfirmacaoRemovida();
+        await uow.SalvarAsync(ct);
     }
 
     private Task RegistrarRecebidaAsync(Agendamento agendamento, MensagemRecebida mensagem, CancellationToken ct) =>
