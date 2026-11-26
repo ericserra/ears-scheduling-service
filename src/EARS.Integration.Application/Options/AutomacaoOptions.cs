@@ -107,7 +107,7 @@ public sealed class AutomacaoOptions
 
 public sealed class TemplatesOptions
 {
-    public string Confirmacao { get; set; } = "ears_confirmacao_consulta";
+    public string Confirmacao { get; set; } = "ears_confirmacao_consulta_v2";
     public string Lembrete { get; set; } = "ears_lembrete_confirmacao";
     public string AgendamentoRealizado { get; set; } = "ears_agendamento_confirmado";
 
