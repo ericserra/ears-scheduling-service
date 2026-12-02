@@ -3,6 +3,7 @@ using EARS.Integration.Application.Dtos;
 using EARS.Integration.Application.Options;
 using EARS.Integration.Domain.Entities;
 using EARS.Integration.Domain.Enums;
+using EARS.Integration.Domain.ValueObjects;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -33,6 +34,13 @@ public sealed class IniciarAtendimentoUseCase(
     public async Task<ResultadoInicio> ExecutarAsync(
         IniciarAtendimentoRequest request, CancellationToken ct = default)
     {
+        // O Flow Builder manda o número como o WhatsApp o reporta, às vezes sem o
+        // nono dígito (12 dígitos). O webhook de mensagens normaliza para 13, então
+        // a conversa precisa nascer normalizada: gravada com 12, a resposta do
+        // paciente não a encontrava e a mensagem sumia em 204, sem resposta.
+        if (Telefone.TryCreate(request.Telefone, out var numero) && numero is not null)
+            request = request with { Telefone = numero.Value };
+
         // Recusa sem efeito colateral nenhum: nenhuma conversa criada, nenhuma
         // etiqueta aplicada. Um atendimento que começa e trava no meio deixa o
         // paciente etiquetado e sem menu, que é pior do que nunca ter começado.
