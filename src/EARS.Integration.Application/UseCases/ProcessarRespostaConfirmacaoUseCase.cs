@@ -198,8 +198,14 @@ public sealed class ProcessarRespostaConfirmacaoUseCase(
     {
         // 1. O paciente tocou na consulta: segue o fluxo normal já com a ação dela,
         //    que ainda passa pela segunda confirmação (Sim ou Não).
-        if (TentarLerEscolha(mensagem, aguardando, out var escolhida, out var acao))
+        //    O SleekFlow entrega só o texto do botão, não o id: por isso a escolha também
+        //    é reconhecida pelo título (a data e a hora), com a ação guardada na consulta.
+        if (TentarLerEscolha(mensagem, aguardando, out var escolhida, out var acao)
+            || TentarLerEscolhaPeloTitulo(mensagem, aguardando, out escolhida, out acao))
+        {
+            foreach (var a in aguardando) a.LimparEscolhaPendente();
             return (escolhida, mensagem with { BotaoPayload = acao, Texto = null });
+        }
 
         // 2. Sim ou Não vale para a consulta cuja pergunta está aberta.
         if (InterpretarSimNao(mensagem) is not null)
@@ -258,6 +264,50 @@ public sealed class ProcessarRespostaConfirmacaoUseCase(
         return true;
     }
 
+    /// <summary>
+    /// Reconhece o toque na consulta pelo título do botão ("20/11 09:30", ou "2) 20/11 09:30"
+    /// quando há horários repetidos). A ação vem do que ficou guardado ao perguntar.
+    /// </summary>
+    private bool TentarLerEscolhaPeloTitulo(
+        MensagemRecebida mensagem, IReadOnlyList<Agendamento> aguardando,
+        out Agendamento escolhida, out string acao)
+    {
+        escolhida = null!;
+        acao = string.Empty;
+
+        var texto = mensagem.Texto?.Trim();
+        if (string.IsNullOrEmpty(texto)) return false;
+
+        var opcoes = aguardando.Take(MaximoDeOpcoes).ToList();
+        var agora = relogio.AgoraUtc;
+
+        var numero = System.Text.RegularExpressions.Regex.Match(texto, @"^(\d)\)\s*(.+)$");
+        if (numero.Success)
+        {
+            var indice = int.Parse(numero.Groups[1].Value) - 1;
+            if (indice < 0 || indice >= opcoes.Count) return false;
+            if (!string.Equals(Hora(opcoes[indice]), numero.Groups[2].Value.Trim(), StringComparison.Ordinal))
+                return false;
+
+            var porNumero = opcoes[indice].EscolhaPendenteVigente(agora, ValidadeDaPergunta);
+            if (porNumero is null) return false;
+
+            escolhida = opcoes[indice];
+            acao = porNumero;
+            return true;
+        }
+
+        var iguais = opcoes.Where(a => string.Equals(Hora(a), texto, StringComparison.Ordinal)).ToList();
+        if (iguais.Count != 1) return false;
+
+        var pendente = iguais[0].EscolhaPendenteVigente(agora, ValidadeDaPergunta);
+        if (pendente is null || AcaoParaResposta(pendente) == RespostaConfirmacao.NaoCompreendida) return false;
+
+        escolhida = iguais[0];
+        acao = pendente;
+        return true;
+    }
+
     private async Task PerguntarQualConsultaAsync(
         IReadOnlyList<Agendamento> aguardando, RespostaConfirmacao acao, string telefone, CancellationToken ct)
     {
@@ -270,6 +320,10 @@ public sealed class ProcessarRespostaConfirmacaoUseCase(
         };
 
         var opcoes = aguardando.Take(MaximoDeOpcoes).ToList();
+
+        // O toque no botão chega só como texto (a data e a hora): guarda a ação em cada
+        // consulta oferecida para saber, na resposta, o que fazer com a escolhida.
+        foreach (var a in opcoes) a.AguardarEscolhaDaConsulta(nomeDaAcao, relogio.AgoraUtc);
 
         var linhas = string.Join("\n", opcoes.Select(a =>
             $"• {Quando(a)}, {a.ProfissionalNome}" +

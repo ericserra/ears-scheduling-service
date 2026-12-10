@@ -167,11 +167,43 @@ public class Agendamento : EntidadeBase
         Tocar();
     }
 
-    /// <summary>A ação pendente, ou <c>null</c> se não há ou se a pergunta já venceu.</summary>
+    /// <summary>
+    /// Prefixo que marca "o paciente ainda vai dizer de qual consulta é a ação".
+    /// Vive no mesmo campo da ação pendente, mas não é uma ação a executar:
+    /// <see cref="AcaoPendenteVigente"/> o ignora.
+    /// </summary>
+    /// Curto de propósito: a coluna aceita 12 caracteres ("e:confirmar" tem 11).
+    public const string PrefixoEscolhaPendente = "e:";
+
+    /// <summary>
+    /// A ação a executar (a pergunta "Você deseja ...?" aberta), ou <c>null</c> se não há,
+    /// se a pergunta já venceu ou se o que está guardado é só a espera da escolha da consulta.
+    /// </summary>
     public string? AcaoPendenteVigente(DateTimeOffset agora, TimeSpan validade) =>
-        AcaoPendenteConfirmacao is not null && AcaoPendenteEm is { } em && agora - em <= validade
+        AcaoPendenteConfirmacao is not null
+        && !AcaoPendenteConfirmacao.StartsWith(PrefixoEscolhaPendente, StringComparison.Ordinal)
+        && AcaoPendenteEm is { } em && agora - em <= validade
             ? AcaoPendenteConfirmacao
             : null;
+
+    /// <summary>Guarda que o paciente foi perguntado "qual consulta?" para esta ação.</summary>
+    public void AguardarEscolhaDaConsulta(string acao, DateTimeOffset agora) =>
+        AguardarConfirmacaoDaAcao(PrefixoEscolhaPendente + acao, agora);
+
+    /// <summary>A ação da pergunta "qual consulta?" em aberto, ou <c>null</c>.</summary>
+    public string? EscolhaPendenteVigente(DateTimeOffset agora, TimeSpan validade) =>
+        AcaoPendenteConfirmacao is { } guardada
+        && guardada.StartsWith(PrefixoEscolhaPendente, StringComparison.Ordinal)
+        && AcaoPendenteEm is { } em && agora - em <= validade
+            ? guardada[PrefixoEscolhaPendente.Length..]
+            : null;
+
+    /// <summary>Limpa só a espera da escolha; uma pergunta "Você deseja ...?" aberta fica.</summary>
+    public void LimparEscolhaPendente()
+    {
+        if (AcaoPendenteConfirmacao?.StartsWith(PrefixoEscolhaPendente, StringComparison.Ordinal) == true)
+            LimparAcaoPendente();
+    }
 
     public void MarcarConfirmacaoEnviada() { ConfirmacaoEnviadaEm = DateTimeOffset.UtcNow; Tocar(); }
     public void MarcarLembreteEnviado() { LembreteEnviadoEm = DateTimeOffset.UtcNow; Tocar(); }

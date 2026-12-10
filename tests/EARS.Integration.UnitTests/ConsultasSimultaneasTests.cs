@@ -77,6 +77,8 @@ public class ConsultasSimultaneasTests
 
     private static MensagemRecebida Botao(string payload) => new(Fone, "c-1", null, payload, DateTimeOffset.UtcNow);
 
+    private static MensagemRecebida Texto(string texto) => new(Fone, "c-1", texto, null, DateTimeOffset.UtcNow);
+
     private static string Escolha(string acao, Agendamento consulta) =>
         $"{ProcessarRespostaConfirmacaoUseCase.PrefixoEscolha}{acao}:{consulta.Id:N}";
 
@@ -100,8 +102,11 @@ public class ConsultasSimultaneasTests
                 && r.Botoes.Select(b => b.Titulo).SequenceEqual(new[] { "20/11 09:30", "20/11 10:10" })),
             Arg.Any<CancellationToken>());
 
-        _primeira.AcaoPendenteConfirmacao.Should().BeNull();
-        _segunda.AcaoPendenteConfirmacao.Should().BeNull();
+        // Perguntar qual consulta não é uma ação a executar: só guarda a espera da escolha.
+        _primeira.AcaoPendenteVigente(_t0, TimeSpan.FromHours(6)).Should().BeNull();
+        _segunda.AcaoPendenteVigente(_t0, TimeSpan.FromHours(6)).Should().BeNull();
+        _primeira.EscolhaPendenteVigente(_t0, TimeSpan.FromHours(6)).Should().Be(payload);
+        _segunda.EscolhaPendenteVigente(_t0, TimeSpan.FromHours(6)).Should().Be(payload);
         _primeira.Status.Should().Be(StatusAgendamento.Agendado);
         _segunda.Status.Should().Be(StatusAgendamento.Agendado);
         await _amplimed.DidNotReceive().AlterarStatusAsync(
@@ -196,5 +201,53 @@ public class ConsultasSimultaneasTests
         await _sleekFlow.DidNotReceive().EnviarBotoesAsync(
             Arg.Is<EnvioBotoesRequest>(r => r.Texto.Contains("consultas aguardando")),
             Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ToqueNaConsultaChegandoSoComoTextoEscolheAConsultaEMantemAAcao()
+    {
+        // O SleekFlow entrega só o título do botão ("20/11 10:10"), não o id escondido.
+        var uso = Criar();
+        await uso.ExecutarAsync(Botao("cancelar"));
+
+        await uso.ExecutarAsync(Texto("20/11 10:10"));
+
+        _segunda.AcaoPendenteConfirmacao.Should().Be("cancelar");
+        _primeira.AcaoPendenteConfirmacao.Should().BeNull("a espera da escolha é limpa nas duas");
+        await _sleekFlow.Received(1).EnviarBotoesAsync(
+            Arg.Is<EnvioBotoesRequest>(r =>
+                r.Texto == "Você deseja cancelar a sua consulta de 20/11 às 10:10?"
+                && r.Botoes.Select(b => b.Id).SequenceEqual(new[] { "acao_sim", "acao_nao" })),
+            Arg.Any<CancellationToken>());
+        await _amplimed.DidNotReceive().AlterarStatusAsync(
+            Arg.Any<string>(), Arg.Any<long>(), Arg.Any<StatusAmplimed>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ToquePeloTextoSeguidoDeSimConfirmaSoAConsultaEscolhida()
+    {
+        var uso = Criar();
+        await uso.ExecutarAsync(Botao("confirmar"));
+        await uso.ExecutarAsync(Texto("20/11 09:30"));
+
+        await uso.ExecutarAsync(Botao("acao_sim"));
+
+        _primeira.Status.Should().Be(StatusAgendamento.Confirmado);
+        _segunda.Status.Should().Be(StatusAgendamento.Agendado);
+        await _amplimed.Received(1).AlterarStatusAsync(
+            "57622", 1, StatusAmplimed.Confirmado, Arg.Any<CancellationToken>());
+        await _amplimed.DidNotReceive().AlterarStatusAsync(
+            "57622", 2, Arg.Any<StatusAmplimed>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task TextoDeHorarioSemPerguntaEmAbertoNaoAgeSobreNenhumaConsulta()
+    {
+        await Criar().ExecutarAsync(Texto("20/11 10:10"));
+
+        _primeira.Status.Should().Be(StatusAgendamento.Agendado);
+        _segunda.Status.Should().Be(StatusAgendamento.Agendado);
+        await _amplimed.DidNotReceive().AlterarStatusAsync(
+            Arg.Any<string>(), Arg.Any<long>(), Arg.Any<StatusAmplimed>(), Arg.Any<CancellationToken>());
     }
 }
