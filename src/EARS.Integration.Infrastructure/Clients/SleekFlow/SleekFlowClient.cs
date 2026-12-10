@@ -166,7 +166,17 @@ public sealed partial class SleekFlowClient(
                 return ResultadoEnvio.Falha($"{(int)resposta.StatusCode}: {erro}");
             }
 
-            return ResultadoEnvio.Ok(await ExtrairIdAsync(resposta, ct));
+            // O SleekFlow aceitar o envio não garante a entrega: a Meta ainda pode recusar
+            // depois (variável de template vazia, número sem WhatsApp). O corpo da resposta
+            // fica no log para quem precisar comparar com o status no painel.
+            var corpoResposta = await resposta.Content.ReadAsStringAsync(ct);
+            var resumo = Redigir(corpoResposta);
+            logger.LogInformation(
+                "SleekFlow aceitou o envio de {Descricao} para {Telefone}: {Codigo} {Resposta}",
+                descricao, corpo.GetValueOrDefault("to"), (int)resposta.StatusCode,
+                resumo.Length > 600 ? resumo[..600] + "…" : resumo);
+
+            return ResultadoEnvio.Ok(ExtrairId(corpoResposta));
         }
         catch (Exception ex)
         {
@@ -179,9 +189,8 @@ public sealed partial class SleekFlowClient(
     /// A resposta de envio varia de forma entre canais; procuramos os nomes
     /// prováveis em vez de fixar um e perder o id em silêncio.
     /// </summary>
-    private static async Task<string?> ExtrairIdAsync(HttpResponseMessage resposta, CancellationToken ct)
+    private static string? ExtrairId(string? corpo)
     {
-        var corpo = await resposta.Content.ReadAsStringAsync(ct);
         if (string.IsNullOrWhiteSpace(corpo)) return null;
 
         try
