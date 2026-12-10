@@ -34,6 +34,10 @@ Agenda e disparo D-1  (dia no formato AAAA-MM-DD)
   ears_simular DIA                 simula o disparo geral (não envia nada)
   ears_disparar DIA TEL[,TEL]      envio REAL só para esses telefones (ex.: 5516997598594)
   ears_reenviar DIA TEL[,TEL]      igual, ignorando a janela anti-duplicidade de 6h
+Confirmação automática (D-1 às 17:00 e lembrete às 07:30, para TODOS os pacientes)
+  ears_confirmacao_estado          mostra se está ligada ou desligada
+  ears_confirmacao_ligar [--so-ver]  liga (pede confirmação; --so-ver só mostra a prévia)
+  ears_confirmacao_desligar        desliga (pede confirmação)
 Banco
   ears_sql "SELECT ..."            consulta no Postgres
   ears_conversas [n]               últimas conversas do chatbot (estado, última interação)
@@ -61,6 +65,13 @@ ears_sync()    { _post "$EARS_API/admin/agenda/sincronizar?dia=$1"; }
 ears_simular() { _post "$EARS_API/admin/confirmacao/disparar?dia=$1&todos=true&simular=true"; }
 ears_disparar(){ _post "$EARS_API/admin/confirmacao/disparar?dia=$1&telefones=$2&simular=false&avisarRecepcao=false"; }
 ears_reenviar(){ _post "$EARS_API/admin/confirmacao/disparar?dia=$1&telefones=$2&simular=false&avisarRecepcao=false&reenviar=true"; }
+
+ears_confirmacao_ligar()    { bash "$EARS_SRC/scripts/ears-confirmacao-ligar.sh" "$@"; }
+ears_confirmacao_desligar() { bash "$EARS_SRC/scripts/ears-confirmacao-desligar.sh" "$@"; }
+ears_confirmacao_estado() {
+  echo "tfvars:    $(grep -E '^[[:space:]]*confirmacao_ativa' "$EARS_TF/terraform.tfvars" | head -1)"
+  echo "container: Automacao__ConfirmacaoAtiva=$(docker exec ears-api printenv Automacao__ConfirmacaoAtiva 2>/dev/null)"
+}
 
 ears_sql()       { docker exec ears-postgres psql -U ears -d ears -c "$1"; }
 ears_conversas() { ears_sql "SELECT \"Telefone\", \"Estado\", \"SexoBiologicoInformado\" AS sexo, \"UltimaInteracaoEm\" FROM conversas ORDER BY \"UltimaInteracaoEm\" DESC LIMIT ${1:-10};"; }
