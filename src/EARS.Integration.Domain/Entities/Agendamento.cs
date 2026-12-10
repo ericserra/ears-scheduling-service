@@ -182,9 +182,35 @@ public class Agendamento : EntidadeBase
     public string? AcaoPendenteVigente(DateTimeOffset agora, TimeSpan validade) =>
         AcaoPendenteConfirmacao is not null
         && !AcaoPendenteConfirmacao.StartsWith(PrefixoEscolhaPendente, StringComparison.Ordinal)
+        && !AcaoPendenteConfirmacao.StartsWith(PrefixoTodasPendente, StringComparison.Ordinal)
         && AcaoPendenteEm is { } em && agora - em <= validade
             ? AcaoPendenteConfirmacao
             : null;
+
+    /// <summary>
+    /// Prefixo de "o paciente escolheu Todas e falta o Sim": a ação vale para todas as
+    /// consultas do número. Cabe na coluna de 12 caracteres ("t:confirmar" tem 11).
+    /// </summary>
+    public const string PrefixoTodasPendente = "t:";
+
+    /// <summary>Guarda que a ação aguarda o Sim do paciente para valer para todas as consultas.</summary>
+    public void AguardarConfirmacaoDeTodas(string acao, DateTimeOffset agora) =>
+        AguardarConfirmacaoDaAcao(PrefixoTodasPendente + acao, agora);
+
+    /// <summary>A ação da pergunta "para todas?" em aberto, ou <c>null</c>.</summary>
+    public string? TodasPendenteVigente(DateTimeOffset agora, TimeSpan validade) =>
+        AcaoPendenteConfirmacao is { } guardada
+        && guardada.StartsWith(PrefixoTodasPendente, StringComparison.Ordinal)
+        && AcaoPendenteEm is { } em && agora - em <= validade
+            ? guardada[PrefixoTodasPendente.Length..]
+            : null;
+
+    /// <summary>Limpa só a espera do Sim para todas as consultas.</summary>
+    public void LimparTodasPendente()
+    {
+        if (AcaoPendenteConfirmacao?.StartsWith(PrefixoTodasPendente, StringComparison.Ordinal) == true)
+            LimparAcaoPendente();
+    }
 
     /// <summary>Guarda que o paciente foi perguntado "qual consulta?" para esta ação.</summary>
     public void AguardarEscolhaDaConsulta(string acao, DateTimeOffset agora) =>

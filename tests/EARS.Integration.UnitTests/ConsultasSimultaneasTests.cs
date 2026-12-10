@@ -82,6 +82,9 @@ public class ConsultasSimultaneasTests
     private static string Escolha(string acao, Agendamento consulta) =>
         $"{ProcessarRespostaConfirmacaoUseCase.PrefixoEscolha}{acao}:{consulta.Id:N}";
 
+    private static string EscolhaTodas(string acao) =>
+        $"{ProcessarRespostaConfirmacaoUseCase.PrefixoEscolha}{acao}:todas";
+
     [Theory]
     [InlineData("confirmar")]
     [InlineData("cancelar")]
@@ -97,9 +100,9 @@ public class ConsultasSimultaneasTests
                 && r.Texto.Contains("2 consultas")
                 && r.Botoes.Select(b => b.Id).SequenceEqual(new[]
                 {
-                    Escolha(payload, _primeira), Escolha(payload, _segunda)
+                    Escolha(payload, _primeira), Escolha(payload, _segunda), EscolhaTodas(payload)
                 })
-                && r.Botoes.Select(b => b.Titulo).SequenceEqual(new[] { "20/11 09:30", "20/11 10:10" })),
+                && r.Botoes.Select(b => b.Titulo).SequenceEqual(new[] { "20/11 09:30", "20/11 10:10", "Todas" })),
             Arg.Any<CancellationToken>());
 
         // Perguntar qual consulta não é uma ação a executar: só guarda a espera da escolha.
@@ -249,5 +252,113 @@ public class ConsultasSimultaneasTests
         _segunda.Status.Should().Be(StatusAgendamento.Agendado);
         await _amplimed.DidNotReceive().AlterarStatusAsync(
             Arg.Any<string>(), Arg.Any<long>(), Arg.Any<StatusAmplimed>(), Arg.Any<CancellationToken>());
+    }
+
+    // ------------------------------------------------------------------
+    // Opção "Todas"
+    // ------------------------------------------------------------------
+
+    private async Task<ProcessarRespostaConfirmacaoUseCase> PerguntarTodasAsync(string acao, bool porTexto)
+    {
+        var uso = Criar();
+        await uso.ExecutarAsync(Botao(acao));
+        await uso.ExecutarAsync(porTexto ? Texto("Todas") : Botao(EscolhaTodas(acao)));
+        return uso;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TodasPerguntaUmaVezSeTemCertezaSemAlterarNada(bool porTexto)
+    {
+        await PerguntarTodasAsync("confirmar", porTexto);
+
+        await _sleekFlow.Received(1).EnviarBotoesAsync(
+            Arg.Is<EnvioBotoesRequest>(r =>
+                r.Texto.StartsWith("Você deseja confirmar as suas 2 consultas?")
+                && r.Botoes.Select(b => b.Id).SequenceEqual(new[] { "acao_sim", "acao_nao" })),
+            Arg.Any<CancellationToken>());
+        _primeira.Status.Should().Be(StatusAgendamento.Agendado);
+        _segunda.Status.Should().Be(StatusAgendamento.Agendado);
+        _primeira.AcaoPendenteVigente(_t0, TimeSpan.FromHours(6)).Should().BeNull("é espera de Todas, não de uma consulta");
+        await _amplimed.DidNotReceive().AlterarStatusAsync(
+            Arg.Any<string>(), Arg.Any<long>(), Arg.Any<StatusAmplimed>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task SimDepoisDeTodasConfirmaAsDuasConsultas()
+    {
+        var uso = await PerguntarTodasAsync("confirmar", porTexto: false);
+
+        await uso.ExecutarAsync(Botao("acao_sim"));
+
+        _primeira.Status.Should().Be(StatusAgendamento.Confirmado);
+        _segunda.Status.Should().Be(StatusAgendamento.Confirmado);
+        await _amplimed.Received(1).AlterarStatusAsync(
+            "57622", 1, StatusAmplimed.Confirmado, Arg.Any<CancellationToken>());
+        await _amplimed.Received(1).AlterarStatusAsync(
+            "57622", 2, StatusAmplimed.Confirmado, Arg.Any<CancellationToken>());
+        await _sleekFlow.Received(1).EnviarTextoAsync(
+            Fone, Arg.Is<string>(t => t.StartsWith("Pronto! Suas 2 consultas estão confirmadas")),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task NaoDepoisDeTodasNaoAlteraNada()
+    {
+        var uso = await PerguntarTodasAsync("cancelar", porTexto: false);
+
+        await uso.ExecutarAsync(Botao("acao_nao"));
+
+        _primeira.Status.Should().Be(StatusAgendamento.Agendado);
+        _segunda.Status.Should().Be(StatusAgendamento.Agendado);
+        _primeira.AcaoPendenteConfirmacao.Should().BeNull();
+        _segunda.AcaoPendenteConfirmacao.Should().BeNull();
+        await _amplimed.DidNotReceive().AlterarStatusAsync(
+            Arg.Any<string>(), Arg.Any<long>(), Arg.Any<StatusAmplimed>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task SimDepoisDeTodasNoCancelarCancelaAsDuasConsultas()
+    {
+        var uso = await PerguntarTodasAsync("cancelar", porTexto: false);
+
+        await uso.ExecutarAsync(Botao("acao_sim"));
+
+        await _amplimed.Received(1).AlterarStatusAsync(
+            "57622", 1, StatusAmplimed.Cancelado, Arg.Any<CancellationToken>());
+        await _amplimed.Received(1).AlterarStatusAsync(
+            "57622", 2, StatusAmplimed.Cancelado, Arg.Any<CancellationToken>());
+        await _sleekFlow.Received(1).TransferirParaAtendimentoAsync(
+            Fone, Arg.Is<string>(n => n.StartsWith("CANCELAMENTO de todas")), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task TodasSemPerguntaEmAbertoNaoAgeSobreNenhumaConsulta()
+    {
+        await Criar().ExecutarAsync(Texto("Todas"));
+
+        _primeira.Status.Should().Be(StatusAgendamento.Agendado);
+        _segunda.Status.Should().Be(StatusAgendamento.Agendado);
+        await _amplimed.DidNotReceive().AlterarStatusAsync(
+            Arg.Any<string>(), Arg.Any<long>(), Arg.Any<StatusAmplimed>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task DepoisDeConfirmarUmaASobranteRecebeOBotaoMesmoComOutraConsultaAtivaSemTemplate()
+    {
+        // Regressão: com uma só consulta aguardando, o botão age sobre ela, e não sobre
+        // outra consulta ativa do número que nunca recebeu o template.
+        var semTemplate = Agendamento.DaAgenda(
+            "57622", 9, _primeira.PacienteId, "Dra. Inesângela",
+            new DateTimeOffset(2026, 11, 25, 12, 30, 0, TimeSpan.Zero), 30, StatusAgendamento.Agendado);
+        _agendamentos.ObterAtivoMaisRecentePorTelefoneAsync(Fone, Arg.Any<CancellationToken>()).Returns(semTemplate);
+        _agendamentos.ListarAguardandoRespostaPorTelefoneAsync(Fone, Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>())
+            .Returns(new[] { _segunda });
+
+        var tratada = await Criar().ExecutarAsync(Botao("cancelar"));
+
+        tratada.Should().BeTrue();
+        _segunda.AcaoPendenteConfirmacao.Should().Be("cancelar");
     }
 }
