@@ -152,16 +152,20 @@ public sealed class ProcessarRespostaConfirmacaoUseCase(
 
             case RespostaConfirmacao.Remarcar:
                 // Reagendar libera o horário atual na agenda (decisão da clínica): o
-                // status local fica Remarcado, para a recepção saber que o paciente
-                // pediu novo horário, e a Amplimed devolve o horário à escala.
+                // status local fica Remarcado (evita o lembrete da manhã) e a Amplimed
+                // devolve o horário à escala.
                 agendamento.MarcarRemarcado();
                 await LiberarOuCancelarAsync(agendamento, "Reagendamento pedido pelo paciente via WhatsApp", ct);
+                // Sem transferência nem etiqueta de recepção: a conversa volta ao menu.
                 await sleekFlow.EnviarTextoAsync(mensagem.Telefone,
-                    "Certo! Vou encaminhar para a nossa equipe, que combina o novo horário com você por aqui.", ct);
-                await sleekFlow.TransferirParaAtendimentoAsync(mensagem.Telefone,
-                    $"REMARCAÇÃO — {agendamento.ProfissionalNome} em {Hora(agendamento)}. " +
-                    "O horário original foi liberado na agenda; combinar o novo horário com o paciente.", ct);
-                agendamento.MarcarEtiquetaConfirmacaoRemovida();
+                    outrasAguardando == 0
+                        ? $"Certo! Sua consulta de {Quando(agendamento)} foi liberada. " +
+                          "Para marcar um novo horário, é só escrever por aqui."
+                        : $"Certo! Sua consulta de {Quando(agendamento)} foi liberada. " +
+                          "Falta responder à outra consulta: é só tocar nos botões da mensagem dela.",
+                    ct);
+                if (outrasAguardando == 0)
+                    await LiberarEtiquetaAsync(agendamento, mensagem.Telefone, ct);
                 break;
 
             default:
@@ -415,11 +419,10 @@ public sealed class ProcessarRespostaConfirmacaoUseCase(
                 }
 
                 await sleekFlow.EnviarTextoAsync(telefone,
-                    "Certo! Vou encaminhar para a nossa equipe, que combina os novos horários com você por aqui.", ct);
-                await sleekFlow.TransferirParaAtendimentoAsync(telefone,
-                    $"REMARCAÇÃO de todas as consultas — {resumo}. " +
-                    "Os horários originais foram liberados na agenda; combinar os novos horários com o paciente.", ct);
-                foreach (var a in alvos) a.MarcarEtiquetaConfirmacaoRemovida();
+                    $"Certo! Suas {alvos.Count} consultas foram liberadas:\n{linhas}\n" +
+                    "Para marcar novos horários, é só escrever por aqui.", ct);
+                await LiberarEtiquetaAsync(alvos[0], telefone, ct);
+                foreach (var a in alvos.Skip(1)) a.MarcarEtiquetaConfirmacaoRemovida();
                 break;
         }
 

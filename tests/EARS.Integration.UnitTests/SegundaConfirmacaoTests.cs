@@ -116,7 +116,7 @@ public class SegundaConfirmacaoTests
     }
 
     [Fact]
-    public async Task SimDepoisDeRemarcarEncaminhaParaARecepcao()
+    public async Task SimDepoisDeRemarcarLiberaAConsultaSemEtiquetaDeRecepcao()
     {
         var uso = Criar();
         await uso.ExecutarAsync(Botao("remarcar"));
@@ -126,9 +126,9 @@ public class SegundaConfirmacaoTests
         _consulta.Status.Should().Be(StatusAgendamento.Remarcado);
         await _amplimed.Received(1).AlterarStatusAsync(
             "57622", 1, StatusAmplimed.Reagendado, Arg.Any<CancellationToken>());
-        await _sleekFlow.Received(1).TransferirParaAtendimentoAsync(
-            Fone, Arg.Is<string>(c => c.Contains("REMARCAÇÃO") && c.Contains("20/11 09:30")),
-            Arg.Any<CancellationToken>());
+        await _sleekFlow.DidNotReceive().TransferirParaAtendimentoAsync(
+            Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+        await _sleekFlow.Received(1).LimparAgendamentoEmCursoAsync(Fone, Arg.Any<CancellationToken>());
     }
 
     [Theory]
