@@ -155,7 +155,7 @@ public sealed class EnviarConfirmacaoD1UseCase(
                 _opcoes.Templates.Confirmacao,
                 new List<VariavelTemplate>
                 {
-                    new("nome", PrimeiroNome(agendamento.Paciente!.Nome)),
+                    new("nome", NomeParaTemplate.PrimeiroNome(agendamento.Paciente!.Nome)),
                     new("profissional", agendamento.ProfissionalNome),
                     new("data", inicioLocal.ToString("dd/MM")),
                     new("hora", inicioLocal.ToString("HH:mm"))
@@ -354,9 +354,6 @@ public sealed class EnviarConfirmacaoD1UseCase(
             "A resposta aos botões pode não chegar ao fluxo do webhook.",
             telefone);
     }
-
-    private static string PrimeiroNome(string nomeCompleto) =>
-        nomeCompleto.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? nomeCompleto;
 }
 
 /// <summary>Como um disparo manual deve se comportar.</summary>

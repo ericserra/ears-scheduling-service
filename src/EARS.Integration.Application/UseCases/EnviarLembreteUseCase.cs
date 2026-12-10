@@ -41,7 +41,7 @@ public sealed class EnviarLembreteUseCase(
                 _opcoes.Templates.Lembrete,
                 new List<VariavelTemplate>
                 {
-                    new("nome", agendamento.Paciente!.Nome.Split(' ')[0]),
+                    new("nome", NomeParaTemplate.PrimeiroNome(agendamento.Paciente!.Nome)),
                     new("hora", relogio.ParaLocal(agendamento.InicioEm).ToString("HH:mm"))
                 });
 
