@@ -238,7 +238,9 @@ public sealed class AmplimedPacientesClient(
         return bruto
             .Select(p => new PacienteAmplimed(
                 string.IsNullOrWhiteSpace(p.CodReferencia) ? null : p.CodReferencia,
-                p.NomeRegistro ?? p.NomeSocial ?? "(sem nome)",
+                // A Amplimed pode mandar nomeRegistro como "" (não null): "??" não cairia no social.
+                new[] { p.NomeRegistro, p.NomeSocial }.FirstOrDefault(n => !string.IsNullOrWhiteSpace(n))?.Trim()
+                    ?? "(sem nome)",
                 string.IsNullOrWhiteSpace(p.Cpf) ? null : SomenteDigitos(p.Cpf),
                 string.IsNullOrWhiteSpace(p.Celular) ? null : p.Celular,
                 DataHoraAmplimed.LerDataBr(p.DataNascimento),
