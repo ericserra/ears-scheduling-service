@@ -15,6 +15,13 @@ public sealed class AutomacaoOptions
     /// <summary>Cron do disparo de confirmação D-1. Padrão: 17h todos os dias.</summary>
     public string CronConfirmacao { get; set; } = "0 0 17 * * ?";
 
+    /// <summary>
+    /// Na sexta-feira, o disparo D-1 cobre também sábado, domingo e segunda-feira, para
+    /// que quem tem consulta na segunda seja avisado antes do fim de semana.
+    /// Desligue com <c>Automacao__AntecipacaoFimDeSemana=false</c> para voltar ao "só amanhã".
+    /// </summary>
+    public bool AntecipacaoFimDeSemana { get; set; } = true;
+
     /// <summary>Cron do lembrete único. Padrão: 7h30 todos os dias.</summary>
     public string CronLembrete { get; set; } = "0 30 7 * * ?";
 

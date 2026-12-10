@@ -32,9 +32,47 @@ public sealed class EnviarConfirmacaoD1UseCase(
 
     private readonly AutomacaoOptions _opcoes = options.Value;
 
-    /// <summary>Disparo agendado: a agenda de amanhã, todos os elegíveis.</summary>
-    public async Task<int> ExecutarAsync(CancellationToken ct = default) =>
-        (await ExecutarParaDiaAsync(relogio.HojeLocal.AddDays(1), new OpcoesDisparo(), ct)).Enviados;
+    /// <summary>
+    /// Disparo agendado: a agenda de amanhã, todos os elegíveis. Na sexta-feira cobre
+    /// também sábado e domingo e, com eles, a segunda (ver <see cref="DiasAlvo"/>).
+    /// Quem já recebeu num disparo anterior não recebe de novo: a elegibilidade exige
+    /// que a confirmação ainda não tenha sido enviada.
+    /// </summary>
+    public async Task<int> ExecutarAsync(CancellationToken ct = default)
+    {
+        var enviados = 0;
+        var falhas = new List<Exception>();
+
+        foreach (var dia in DiasAlvo(relogio.HojeLocal, _opcoes.AntecipacaoFimDeSemana))
+        {
+            try
+            {
+                enviados += (await ExecutarParaDiaAsync(dia, new OpcoesDisparo(), ct)).Enviados;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Um dia com problema não pode impedir os seguintes (a segunda, por exemplo).
+                logger.LogError(ex, "Falha na confirmação D-1 de {Dia}; seguindo para o próximo dia.", dia);
+                falhas.Add(ex);
+            }
+        }
+
+        if (falhas.Count > 0)
+            throw new AggregateException("Falha em parte da varredura de confirmação D-1.", falhas);
+
+        return enviados;
+    }
+
+    /// <summary>
+    /// Dias que o disparo agendado cobre a partir de <paramref name="hoje"/>: só amanhã,
+    /// exceto na sexta-feira, quando são sábado, domingo e segunda. Dias sem consulta
+    /// simplesmente não geram envio. Com a antecipação desligada vale sempre só amanhã.
+    /// </summary>
+    public static IReadOnlyList<DateOnly> DiasAlvo(DateOnly hoje, bool antecipacaoFimDeSemana = true)
+    {
+        var dias = hoje.DayOfWeek == DayOfWeek.Friday && antecipacaoFimDeSemana ? 3 : 1;
+        return Enumerable.Range(1, dias).Select(hoje.AddDays).ToList();
+    }
 
     /// <summary>
     /// Disparo para um dia escolhido. É o que o endpoint administrativo usa para
