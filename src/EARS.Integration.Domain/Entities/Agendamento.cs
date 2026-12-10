@@ -170,9 +170,9 @@ public class Agendamento : EntidadeBase
     /// <summary>
     /// Prefixo que marca "o paciente ainda vai dizer de qual consulta é a ação".
     /// Vive no mesmo campo da ação pendente, mas não é uma ação a executar:
-    /// <see cref="AcaoPendenteVigente"/> o ignora.
+    /// <see cref="AcaoPendenteVigente"/> o ignora. Curto de propósito: a coluna aceita
+    /// 12 caracteres ("e:confirmar" tem 11).
     /// </summary>
-    /// Curto de propósito: a coluna aceita 12 caracteres ("e:confirmar" tem 11).
     public const string PrefixoEscolhaPendente = "e:";
 
     /// <summary>
