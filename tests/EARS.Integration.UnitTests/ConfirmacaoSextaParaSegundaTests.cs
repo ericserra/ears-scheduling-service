@@ -14,9 +14,9 @@ using Xunit;
 namespace EARS.Integration.UnitTests;
 
 /// <summary>
-/// Na sexta-feira o disparo D-1 cobre sábado, domingo e segunda. O que precisa
-/// ficar garantido: a segunda é avisada na sexta, ninguém recebe duas vezes e um
-/// dia com problema não derruba os seguintes.
+/// Regra de fim de semana do D-1: na sexta o alvo é a segunda e sábado e domingo
+/// não disparam nada. Garante que a segunda é avisada na sexta e que ninguém
+/// recebe duas vezes.
 /// </summary>
 public class ConfirmacaoSextaParaSegundaTests
 {
@@ -62,19 +62,22 @@ public class ConfirmacaoSextaParaSegundaTests
     }
 
     [Theory]
-    [InlineData("2026-11-16", new[] { "2026-11-17" })]                              // segunda: só terça
-    [InlineData("2026-11-19", new[] { "2026-11-20" })]                              // quinta: só sexta
-    [InlineData("2026-11-20", new[] { "2026-11-21", "2026-11-22", "2026-11-23" })]  // sexta: sáb, dom e seg
-    [InlineData("2026-11-21", new[] { "2026-11-22" })]                              // sábado: só domingo
-    [InlineData("2026-11-22", new[] { "2026-11-23" })]                              // domingo: só segunda
-    public void DiasAlvoSoAmpliaNaSexta(string hoje, string[] esperados) =>
+    [InlineData("2026-11-16", new[] { "2026-11-17" })]  // segunda: só terça
+    [InlineData("2026-11-19", new[] { "2026-11-20" })]  // quinta: só sexta
+    [InlineData("2026-11-20", new[] { "2026-11-23" })]  // sexta: só a segunda
+    [InlineData("2026-11-21", new string[0])]            // sábado: sem disparo
+    [InlineData("2026-11-22", new string[0])]            // domingo: sem disparo
+    public void DiasAlvoNaSemanaNoFimDeSemanaESextas(string hoje, string[] esperados) =>
         EnviarConfirmacaoD1UseCase.DiasAlvo(DateOnly.Parse(hoje))
             .Should().Equal(esperados.Select(d => DateOnly.Parse(d)));
 
-    [Fact]
-    public void ComAAntecipacaoDesligadaSextaVoltaASoAmanha() =>
-        EnviarConfirmacaoD1UseCase.DiasAlvo(Sexta, antecipacaoFimDeSemana: false)
-            .Should().Equal(Sabado);
+    [Theory]
+    [InlineData("2026-11-20", "2026-11-21")]
+    [InlineData("2026-11-21", "2026-11-22")]
+    [InlineData("2026-11-22", "2026-11-23")]
+    public void ComARegraDesligadaVaiSempreSoAmanha(string hoje, string alvo) =>
+        EnviarConfirmacaoD1UseCase.DiasAlvo(DateOnly.Parse(hoje), regraFimDeSemana: false)
+            .Should().Equal(DateOnly.Parse(alvo));
 
     [Fact]
     public async Task NaSextaAConsultaDeSegundaRecebeAConfirmacao()
@@ -93,7 +96,35 @@ public class ConfirmacaoSextaParaSegundaTests
     }
 
     [Fact]
-    public async Task ComAntecipacaoDesligadaNaSextaASegundaNaoRecebe()
+    public async Task NaSextaNaoVarreSabadoNemDomingo()
+    {
+        _relogio.HojeLocal.Returns(Sexta);
+
+        await Criar().ExecutarAsync();
+
+        await _agendamentos.DidNotReceive().ListarPorDiaAsync(Sabado, Arg.Any<CancellationToken>());
+        await _agendamentos.DidNotReceive().ListarPorDiaAsync(Domingo, Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData("2026-11-21")]
+    [InlineData("2026-11-22")]
+    public async Task SabadoEDomingoNaoEnviamNada(string hoje)
+    {
+        var consulta = ConsultaNaSegunda("Eric Serra", "5516997598594", 1);
+        _relogio.HojeLocal.Returns(DateOnly.Parse(hoje));
+        _agendamentos.ListarPorDiaAsync(Arg.Any<DateOnly>(), Arg.Any<CancellationToken>()).Returns(new[] { consulta });
+
+        var enviados = await Criar().ExecutarAsync();
+
+        enviados.Should().Be(0);
+        consulta.ConfirmacaoEnviadaEm.Should().BeNull();
+        await _sleekFlow.DidNotReceive().EnviarTemplateAsync(
+            Arg.Any<EnvioTemplateRequest>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ComARegraDesligadaNaSextaASegundaNaoRecebe()
     {
         var consulta = ConsultaNaSegunda("Eric Serra", "5516997598594", 1);
         _relogio.HojeLocal.Returns(Sexta);
@@ -103,38 +134,5 @@ public class ConfirmacaoSextaParaSegundaTests
 
         enviados.Should().Be(0);
         consulta.ConfirmacaoEnviadaEm.Should().BeNull();
-    }
-
-    [Fact]
-    public async Task NoDomingoQuemJaRecebeuNaSextaNaoRecebeDeNovo()
-    {
-        var consulta = ConsultaNaSegunda("Eric Serra", "5516997598594", 1);
-        _agendamentos.ListarPorDiaAsync(Segunda, Arg.Any<CancellationToken>()).Returns(new[] { consulta });
-
-        _relogio.HojeLocal.Returns(Sexta);
-        await Criar().ExecutarAsync();
-
-        _sleekFlow.ClearReceivedCalls();
-        _relogio.HojeLocal.Returns(Domingo);
-        var enviadosNoDomingo = await Criar().ExecutarAsync();
-
-        enviadosNoDomingo.Should().Be(0);
-        await _sleekFlow.DidNotReceive().EnviarTemplateAsync(
-            Arg.Any<EnvioTemplateRequest>(), Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
-    public async Task FalhaNoSabadoNaoImpedeOEnvioDaSegunda()
-    {
-        var consulta = ConsultaNaSegunda("Eric Serra", "5516997598594", 1);
-        _relogio.HojeLocal.Returns(Sexta);
-        _agendamentos.ListarPorDiaAsync(Sabado, Arg.Any<CancellationToken>())
-            .Returns<Task<IReadOnlyList<Agendamento>>>(_ => throw new InvalidOperationException("banco fora"));
-        _agendamentos.ListarPorDiaAsync(Segunda, Arg.Any<CancellationToken>()).Returns(new[] { consulta });
-
-        var acao = () => Criar().ExecutarAsync();
-
-        await acao.Should().ThrowAsync<AggregateException>();
-        consulta.ConfirmacaoEnviadaEm.Should().NotBeNull();
     }
 }

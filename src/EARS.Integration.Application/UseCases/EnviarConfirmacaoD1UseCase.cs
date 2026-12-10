@@ -33,45 +33,41 @@ public sealed class EnviarConfirmacaoD1UseCase(
     private readonly AutomacaoOptions _opcoes = options.Value;
 
     /// <summary>
-    /// Disparo agendado: a agenda de amanhã, todos os elegíveis. Na sexta-feira cobre
-    /// também sábado e domingo e, com eles, a segunda (ver <see cref="DiasAlvo"/>).
-    /// Quem já recebeu num disparo anterior não recebe de novo: a elegibilidade exige
-    /// que a confirmação ainda não tenha sido enviada.
+    /// Disparo agendado: a agenda de amanhã, todos os elegíveis. Com a regra de fim de
+    /// semana ligada (padrão), na sexta-feira o alvo é a segunda e sábado e domingo
+    /// não têm disparo (ver <see cref="DiasAlvo"/>).
     /// </summary>
     public async Task<int> ExecutarAsync(CancellationToken ct = default)
     {
-        var enviados = 0;
-        var falhas = new List<Exception>();
-
-        foreach (var dia in DiasAlvo(relogio.HojeLocal, _opcoes.AntecipacaoFimDeSemana))
+        var dias = DiasAlvo(relogio.HojeLocal, _opcoes.AntecipacaoFimDeSemana);
+        if (dias.Count == 0)
         {
-            try
-            {
-                enviados += (await ExecutarParaDiaAsync(dia, new OpcoesDisparo(), ct)).Enviados;
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                // Um dia com problema não pode impedir os seguintes (a segunda, por exemplo).
-                logger.LogError(ex, "Falha na confirmação D-1 de {Dia}; seguindo para o próximo dia.", dia);
-                falhas.Add(ex);
-            }
+            logger.LogInformation("Confirmação D-1: sem disparo hoje ({Dia}, fim de semana).", relogio.HojeLocal);
+            return 0;
         }
 
-        if (falhas.Count > 0)
-            throw new AggregateException("Falha em parte da varredura de confirmação D-1.", falhas);
+        var enviados = 0;
+        foreach (var dia in dias)
+            enviados += (await ExecutarParaDiaAsync(dia, new OpcoesDisparo(), ct)).Enviados;
 
         return enviados;
     }
 
     /// <summary>
-    /// Dias que o disparo agendado cobre a partir de <paramref name="hoje"/>: só amanhã,
-    /// exceto na sexta-feira, quando são sábado, domingo e segunda. Dias sem consulta
-    /// simplesmente não geram envio. Com a antecipação desligada vale sempre só amanhã.
+    /// Dias que o disparo agendado cobre a partir de <paramref name="hoje"/>. Com a regra
+    /// de fim de semana ligada: sexta cobre a segunda, sábado e domingo não disparam, e
+    /// de segunda a quinta vale só amanhã. Desligada, vale sempre só amanhã.
     /// </summary>
-    public static IReadOnlyList<DateOnly> DiasAlvo(DateOnly hoje, bool antecipacaoFimDeSemana = true)
+    public static IReadOnlyList<DateOnly> DiasAlvo(DateOnly hoje, bool regraFimDeSemana = true)
     {
-        var dias = hoje.DayOfWeek == DayOfWeek.Friday && antecipacaoFimDeSemana ? 3 : 1;
-        return Enumerable.Range(1, dias).Select(hoje.AddDays).ToList();
+        if (!regraFimDeSemana) return [hoje.AddDays(1)];
+
+        return hoje.DayOfWeek switch
+        {
+            DayOfWeek.Friday => [hoje.AddDays(3)],
+            DayOfWeek.Saturday or DayOfWeek.Sunday => [],
+            _ => [hoje.AddDays(1)],
+        };
     }
 
     /// <summary>

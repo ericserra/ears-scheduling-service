@@ -16,9 +16,9 @@ public sealed class AutomacaoOptions
     public string CronConfirmacao { get; set; } = "0 0 17 * * ?";
 
     /// <summary>
-    /// Na sexta-feira, o disparo D-1 cobre também sábado, domingo e segunda-feira, para
-    /// que quem tem consulta na segunda seja avisado antes do fim de semana.
-    /// Desligue com <c>Automacao__AntecipacaoFimDeSemana=false</c> para voltar ao "só amanhã".
+    /// Regra de fim de semana do D-1: na sexta-feira o disparo confirma as consultas da
+    /// segunda, e sábado e domingo não têm disparo. Desligue com
+    /// <c>Automacao__AntecipacaoFimDeSemana=false</c> para voltar ao "sempre só amanhã".
     /// </summary>
     public bool AntecipacaoFimDeSemana { get; set; } = true;
 
