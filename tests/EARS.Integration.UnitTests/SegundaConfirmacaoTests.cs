@@ -124,6 +124,8 @@ public class SegundaConfirmacaoTests
         await uso.ExecutarAsync(Texto("Sim"));
 
         _consulta.Status.Should().Be(StatusAgendamento.Remarcado);
+        await _amplimed.Received(1).AlterarStatusAsync(
+            "57622", 1, StatusAmplimed.Reagendado, Arg.Any<CancellationToken>());
         await _sleekFlow.Received(1).TransferirParaAtendimentoAsync(
             Fone, Arg.Is<string>(c => c.Contains("REMARCAÇÃO") && c.Contains("20/11 09:30")),
             Arg.Any<CancellationToken>());
