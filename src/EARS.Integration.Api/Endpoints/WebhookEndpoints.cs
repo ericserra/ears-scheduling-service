@@ -146,6 +146,12 @@ public static class WebhookEndpoints
             if (await atendimento.ExecutarAsync(mensagem, ct))
                 return Results.Ok(new { tratadoPor = "atendimento" });
 
+            // Sem este registro um 204 não deixa rastro: não dá para saber de quem
+            // veio nem o que foi tocado ou escrito.
+            logger.LogInformation(
+                "Webhook sem tratamento (204): telefone {Telefone}, texto \"{Texto}\", botão \"{Botao}\".",
+                mensagem.Telefone, mensagem.Texto, mensagem.BotaoPayload);
+
             return Results.NoContent();
         })
         .WithName("ReceberWebhookSleekFlow")
