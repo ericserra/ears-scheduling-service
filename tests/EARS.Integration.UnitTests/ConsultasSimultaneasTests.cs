@@ -314,6 +314,11 @@ public class ConsultasSimultaneasTests
         _segunda.Status.Should().Be(StatusAgendamento.Agendado);
         _primeira.AcaoPendenteConfirmacao.Should().BeNull();
         _segunda.AcaoPendenteConfirmacao.Should().BeNull();
+        await _sleekFlow.Received(1).EnviarBotoesAsync(
+            Arg.Is<EnvioBotoesRequest>(r =>
+                r.Texto == "Então o que você deseja fazer?"
+                && r.Botoes.Select(b => b.Id).SequenceEqual(new[] { "confirmar", "cancelar", "remarcar" })),
+            Arg.Any<CancellationToken>());
         await _amplimed.DidNotReceive().AlterarStatusAsync(
             Arg.Any<string>(), Arg.Any<long>(), Arg.Any<StatusAmplimed>(), Arg.Any<CancellationToken>());
     }

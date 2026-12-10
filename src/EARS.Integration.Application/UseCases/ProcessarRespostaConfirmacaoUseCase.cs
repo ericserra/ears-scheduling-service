@@ -348,8 +348,15 @@ public sealed class ProcessarRespostaConfirmacaoUseCase(
     {
         foreach (var a in alvos) a.LimparTodasPendente();
 
-        await sleekFlow.EnviarTextoAsync(mensagem.Telefone,
-            "Sem problemas! Nada foi alterado. Se quiser, é só tocar nos botões da mensagem de cada consulta.", ct);
+        await EnviarComBotoesOuTextoAsync(
+            mensagem.Telefone,
+            "Então o que você deseja fazer?",
+            [
+                new BotaoResposta("confirmar", "Confirmar"),
+                new BotaoResposta("cancelar", "Cancelar"),
+                new BotaoResposta("remarcar", "Reagendar")
+            ],
+            "Responda confirmar, cancelar ou reagendar.", ct);
 
         await logs.AdicionarAsync(new MensagemLog(
             mensagem.Telefone, TipoMensagem.Recebida, null,
