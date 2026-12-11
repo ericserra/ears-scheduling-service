@@ -110,8 +110,8 @@ echo
 echo "    O que muda ao ligar:"
 echo "      - Vale para TODOS os pacientes com consulta no dia seguinte (sem filtro de telefone)."
 echo "      - Liga os DOIS jobs: confirmacao D-1 (10:30, segunda a sexta; a sexta confirma a segunda e tambem dispara as 08:00) e lembrete (07:30)."
-echo "      - Se ligar depois das 10:30, o primeiro D-1 sai so no proximo dia de disparo, as 10:30 (na sexta, 08:00 e 10:30).
-echo "      - Sabado e domingo nao tem D-1.""
+echo "      - Se ligar depois das 10:30, o primeiro D-1 sai so no proximo dia de disparo, as 10:30 (na sexta, 08:00 e 10:30)."
+echo "      - Sabado e domingo nao tem D-1."
 echo "      - As respostas dos pacientes aos botoes funcionam com o job ligado ou desligado."
 echo
 
