@@ -184,6 +184,11 @@ public sealed class EnviarConfirmacaoD1UseCase(
                     agendamento.Id, resultado.Erro);
                 Registrar($"falha no envio: {resultado.Erro}");
             }
+
+            // Grava a cada envio, e não só no fim do lote: o paciente responde em segundos e
+            // o webhook só reconhece "aguardando resposta" o que já está no banco. Com o
+            // commit no final, quem tocava num botão durante o disparo era ignorado (204).
+            await uow.SalvarAsync(ct);
         }
 
         // Quem a agenda ainda mostra como Agendado mas não tem como receber a mensagem

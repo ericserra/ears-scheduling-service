@@ -156,4 +156,18 @@ public class EnviarConfirmacaoD1Tests
         resultado.Enviados.Should().Be(0);
         resultado.Itens.Should().ContainSingle().Which.Situacao.Should().Contain("descadastrado");
     }
+
+    [Fact]
+    public async Task GravaACadaEnvioParaOWebhookReconhecerQuemRespondeEmSegundos()
+    {
+        var a = Consulta("Eric Serra", "5516997598594", 1);
+        var b = Consulta("Maria Souza", "5551988887777", 2);
+        AgendaDoDia(a, b);
+
+        var resultado = await Criar().ExecutarParaDiaAsync(Dia, new OpcoesDisparo(null));
+
+        resultado.Enviados.Should().Be(2);
+        // Uma gravação por envio, mais a do fim do lote.
+        await _uow.Received(3).SalvarAsync(Arg.Any<CancellationToken>());
+    }
 }
