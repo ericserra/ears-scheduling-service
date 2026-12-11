@@ -101,8 +101,8 @@ for k,v in c.most_common(): print("      -", k, ":", v)'
 
 # 4) cuidado com a hora do disparo
 HHMM=$(TZ=$FUSO date +%H%M)
-if { [ "$HHMM" -ge 1650 ] && [ "$HHMM" -le 1720 ]; } || { [ "$HHMM" -ge 730 ] && [ "$HHMM" -le 750 ]; }; then
-  echo "    ATENCAO: sao $(TZ=$FUSO date +%H:%M), perto do horario dos jobs (07:30 e 10:30)."
+if { [ "$HHMM" -ge 1020 ] && [ "$HHMM" -le 1050 ]; } || { [ "$HHMM" -ge 730 ] && [ "$HHMM" -le 820 ]; }; then
+  echo "    ATENCAO: sao $(TZ=$FUSO date +%H:%M), perto do horario dos jobs (07:30, 08:00 e 10:30)."
   echo "    Recriar o container agora pode interromper um disparo em andamento. O melhor e esperar passar."
 fi
 
