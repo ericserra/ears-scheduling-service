@@ -146,8 +146,8 @@ public class SegundaConfirmacaoTests
         await _sleekFlow.Received(1).EnviarBotoesAsync(
             Arg.Is<EnvioBotoesRequest>(r =>
                 r.Texto.StartsWith("Sem problemas!")
-                && r.Botoes.Select(b => b.Id).SequenceEqual(new[] { "confirmar", "cancelar", "remarcar" })
-                && r.Botoes.Select(b => b.Titulo).SequenceEqual(new[] { "Confirmar", "Cancelar", "Reagendar" })),
+                && r.Botoes.Select(b => b.Id).SequenceEqual(new[] { "confirmar", "remarcar", "cancelar" })
+                && r.Botoes.Select(b => b.Titulo).SequenceEqual(new[] { "Confirmar", "Reagendar", "Cancelar" })),
             Arg.Any<CancellationToken>());
         await NaoAgiu();
     }
@@ -213,7 +213,7 @@ public class SegundaConfirmacaoTests
             Arg.Is<EnvioBotoesRequest>(r =>
                 r.Texto.StartsWith("Me desculpe, mas não entendi.")
                 && r.Texto.Contains("O que você prefere fazer com a consulta de 20/11 às 09:30?")
-                && r.Botoes.Select(b => b.Id).SequenceEqual(new[] { "confirmar", "cancelar", "remarcar" })),
+                && r.Botoes.Select(b => b.Id).SequenceEqual(new[] { "confirmar", "remarcar", "cancelar" })),
             Arg.Any<CancellationToken>());
         _consulta.RespostasNaoEntendidas.Should().Be(1);
         await NaoAgiu();

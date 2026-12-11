@@ -114,6 +114,14 @@ public static class DependencyInjection
                     .WithIdentity($"{nameof(ConfirmacaoD1Job)}-trigger")
                     .WithCronSchedule(automacao.CronConfirmacao, x => x.InTimeZone(fuso)));
 
+                if (!string.IsNullOrWhiteSpace(automacao.CronConfirmacaoSexta))
+                {
+                    q.AddTrigger(t => t
+                        .ForJob(confirmacao)
+                        .WithIdentity($"{nameof(ConfirmacaoD1Job)}-trigger-sexta")
+                        .WithCronSchedule(automacao.CronConfirmacaoSexta, x => x.InTimeZone(fuso)));
+                }
+
                 var lembrete = new JobKey(nameof(LembreteJob));
                 q.AddJob<LembreteJob>(o => o.WithIdentity(lembrete));
                 q.AddTrigger(t => t

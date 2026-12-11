@@ -79,13 +79,13 @@ fi
 # 4) cuidado com a hora do disparo
 HHMM=$(TZ=$FUSO date +%H%M)
 if { [ "$HHMM" -ge 1650 ] && [ "$HHMM" -le 1720 ]; } || { [ "$HHMM" -ge 730 ] && [ "$HHMM" -le 750 ]; }; then
-  echo "    ATENCAO: sao $(TZ=$FUSO date +%H:%M), perto do horario dos jobs (07:30 e 17:00)."
+  echo "    ATENCAO: sao $(TZ=$FUSO date +%H:%M), perto do horario dos jobs (07:30 e 10:30)."
   echo "    Recriar o container agora pode interromper um disparo em andamento. O melhor e esperar passar."
 fi
 
 echo
 echo "    O que muda ao desligar:"
-echo "      - Param os DOIS jobs: confirmacao D-1 (17:00) e lembrete (07:30). Nada novo e enviado."
+echo "      - Param os DOIS jobs: confirmacao D-1 (10:30; sexta tambem 08:00) e lembrete (07:30). Nada novo e enviado."
 echo "      - O que ja foi enviado continua valendo: pacientes que receberam ainda podem responder."
 echo "      - As respostas aos botoes continuam sendo processadas (confirmar, remarcar, cancelar)."
 echo "      - Sincronizacao da agenda, expiracao de conversas e webhook seguem funcionando."

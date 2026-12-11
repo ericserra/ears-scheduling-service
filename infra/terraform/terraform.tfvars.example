@@ -111,7 +111,8 @@ dias_sincronizacao_agenda = 2
 
 # Qualquer outro parâmetro, no padrão Secao__Chave:
 # env_extra = {
-#   "Automacao__CronConfirmacao"   = "0 0 17 * * ?"
+#   "Automacao__CronConfirmacao"   = "0 30 10 ? * MON-FRI"   # padrão: 10h30, segunda a sexta
+#   "Automacao__CronConfirmacaoSexta" = "0 0 8 ? * FRI"      # padrão: segundo disparo da sexta, às 8h ("" desliga)
 #   "Automacao__CronLembrete"      = "0 30 7 * * ?"
 #   "Automacao__AntecipacaoFimDeSemana" = "false"   # padrão true: sexta confirma a segunda; sáb e dom sem D-1
 #   "Automacao__MaxHorariosOfertados" = "10"

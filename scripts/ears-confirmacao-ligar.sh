@@ -75,10 +75,10 @@ if [ "$VERSAO" != "$LOCAL" ]; then
 fi
 
 # 3b) previa: o que o D-1 de amanha enviaria (simulacao, nao envia nada)
-# Proximo disparo: hoje 17:00 se ainda for dia de semana e antes das 17:00; senao o proximo dia util.
+# Proximo disparo: hoje 10:30 se ainda for dia de semana e antes das 10:30; senao o proximo dia util.
 # O alvo e o dia seguinte, exceto na sexta, quando e a segunda (sabado e domingo nao disparam).
 DISP=0; HORA=$((10#$(TZ=$FUSO date +%H%M)))
-if [ "$(TZ=$FUSO date +%u)" -le 5 ] && [ "$HORA" -lt 1700 ]; then DISP=0; else DISP=1; fi
+if [ "$(TZ=$FUSO date +%u)" -le 5 ] && [ "$HORA" -lt 1030 ]; then DISP=0; else DISP=1; fi
 while [ "$(TZ=$FUSO date -d "+$DISP day" +%u)" -gt 5 ]; do DISP=$((DISP+1)); done
 if [ "$(TZ=$FUSO date -d "+$DISP day" +%u)" = 5 ]; then ALVO_DIA=$(TZ=$FUSO date -d "+$((DISP+3)) day" +%F); else ALVO_DIA=$(TZ=$FUSO date -d "+$((DISP+1)) day" +%F); fi
 info "Previa do proximo disparo (consultas de $ALVO_DIA; simulacao, nao envia nada):"
@@ -102,15 +102,15 @@ for k,v in c.most_common(): print("      -", k, ":", v)'
 # 4) cuidado com a hora do disparo
 HHMM=$(TZ=$FUSO date +%H%M)
 if { [ "$HHMM" -ge 1650 ] && [ "$HHMM" -le 1720 ]; } || { [ "$HHMM" -ge 730 ] && [ "$HHMM" -le 750 ]; }; then
-  echo "    ATENCAO: sao $(TZ=$FUSO date +%H:%M), perto do horario dos jobs (07:30 e 17:00)."
+  echo "    ATENCAO: sao $(TZ=$FUSO date +%H:%M), perto do horario dos jobs (07:30 e 10:30)."
   echo "    Recriar o container agora pode interromper um disparo em andamento. O melhor e esperar passar."
 fi
 
 echo
 echo "    O que muda ao ligar:"
 echo "      - Vale para TODOS os pacientes com consulta no dia seguinte (sem filtro de telefone)."
-echo "      - Liga os DOIS jobs: confirmacao D-1 (17:00, segunda a sexta; a sexta confirma a segunda) e lembrete (07:30)."
-echo "      - Se ligar depois das 17:00, o primeiro D-1 sai so no proximo dia de disparo, as 17:00.
+echo "      - Liga os DOIS jobs: confirmacao D-1 (10:30, segunda a sexta; a sexta confirma a segunda e tambem dispara as 08:00) e lembrete (07:30)."
+echo "      - Se ligar depois das 10:30, o primeiro D-1 sai so no proximo dia de disparo, as 10:30 (na sexta, 08:00 e 10:30).
 echo "      - Sabado e domingo nao tem D-1.""
 echo "      - As respostas dos pacientes aos botoes funcionam com o job ligado ou desligado."
 echo
@@ -167,7 +167,7 @@ fi
 
 echo
 info "PRONTO. Confirmacao automatica LIGADA para todos os numeros."
-echo "    Proximo D-1: hoje 17:00 se ainda for antes disso e for dia de semana, senao no proximo dia util as 17:00 (horario de Brasilia)."
+echo "    Proximo D-1: hoje 10:30 se ainda for antes disso e for dia de semana, senao no proximo dia util as 10:30; na sexta tambem as 08:00 (horario de Brasilia)."
 echo "    Proximo lembrete: 07:30 do proximo dia, para quem recebeu a confirmacao e nao respondeu."
 echo "    Para acompanhar: ears_logs 5   |   Para parar: ears-confirmacao-desligar.sh"
 

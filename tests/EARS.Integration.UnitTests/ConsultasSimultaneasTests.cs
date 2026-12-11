@@ -144,8 +144,10 @@ public class ConsultasSimultaneasTests
             "57622", 1, StatusAmplimed.Confirmado, Arg.Any<CancellationToken>());
         await _amplimed.DidNotReceive().AlterarStatusAsync(
             "57622", 2, Arg.Any<StatusAmplimed>(), Arg.Any<CancellationToken>());
-        await _sleekFlow.Received(1).EnviarTextoAsync(
-            Fone, Arg.Is<string>(t => t.Contains("20/11 às 09:30") && t.Contains("outra consulta")),
+        await _sleekFlow.Received(1).EnviarBotoesAsync(
+            Arg.Is<EnvioBotoesRequest>(r =>
+                r.Texto == "Consulta de 20/11 às 09:30 confirmada. Falta responder à outra consulta:"
+                && r.Botoes.Select(b => b.Titulo).SequenceEqual(new[] { "Confirmar", "Reagendar", "Cancelar" })),
             Arg.Any<CancellationToken>());
     }
 
@@ -173,7 +175,7 @@ public class ConsultasSimultaneasTests
         await _sleekFlow.Received(1).EnviarBotoesAsync(
             Arg.Is<EnvioBotoesRequest>(r =>
                 r.Texto.Contains("consulta de 20/11 às 10:10")
-                && r.Botoes.Select(b => b.Id).SequenceEqual(new[] { "confirmar", "cancelar", "remarcar" })),
+                && r.Botoes.Select(b => b.Id).SequenceEqual(new[] { "confirmar", "remarcar", "cancelar" })),
             Arg.Any<CancellationToken>());
     }
 
@@ -316,8 +318,8 @@ public class ConsultasSimultaneasTests
         _segunda.AcaoPendenteConfirmacao.Should().BeNull();
         await _sleekFlow.Received(1).EnviarBotoesAsync(
             Arg.Is<EnvioBotoesRequest>(r =>
-                r.Texto == "Então o que você deseja fazer?"
-                && r.Botoes.Select(b => b.Id).SequenceEqual(new[] { "confirmar", "cancelar", "remarcar" })),
+                r.Texto == "Neste caso, o que você deseja fazer?"
+                && r.Botoes.Select(b => b.Id).SequenceEqual(new[] { "confirmar", "remarcar", "cancelar" })),
             Arg.Any<CancellationToken>());
         await _amplimed.DidNotReceive().AlterarStatusAsync(
             Arg.Any<string>(), Arg.Any<long>(), Arg.Any<StatusAmplimed>(), Arg.Any<CancellationToken>());

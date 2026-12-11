@@ -34,7 +34,7 @@ Agenda e disparo D-1  (dia no formato AAAA-MM-DD)
   ears_simular DIA                 simula o disparo geral (não envia nada)
   ears_disparar DIA TEL[,TEL]      envio REAL só para esses telefones (ex.: 5516997598594)
   ears_reenviar DIA TEL[,TEL]      igual, ignorando a janela anti-duplicidade de 6h
-Confirmação automática (D-1 às 17:00 e lembrete às 07:30, para TODOS os pacientes)
+Confirmação automática (D-1 às 10:30, sexta também às 08:00, e lembrete às 07:30, para TODOS os pacientes)
   ears_confirmacao_estado          mostra se está ligada ou desligada
   ears_confirmacao_ligar [--so-ver]  liga (pede confirmação; --so-ver só mostra a prévia)
   ears_confirmacao_desligar        desliga (pede confirmação)

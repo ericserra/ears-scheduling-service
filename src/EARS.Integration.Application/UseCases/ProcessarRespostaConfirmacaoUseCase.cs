@@ -122,14 +122,13 @@ public sealed class ProcessarRespostaConfirmacaoUseCase(
             case RespostaConfirmacao.Confirmar:
                 agendamento.Confirmar();
                 await PropagarStatusAsync(agendamento, StatusAmplimed.Confirmado, ct);
-                await sleekFlow.EnviarTextoAsync(mensagem.Telefone,
-                    outrasAguardando == 0
-                        ? "Consulta confirmada. Até breve!"
-                        : $"Consulta de {Quando(agendamento)} confirmada. " +
-                          (outrasAguardando == 1
-                              ? "Falta responder à outra consulta: é só tocar nos botões da mensagem dela."
-                              : "Faltam as outras consultas: é só tocar nos botões da mensagem de cada uma."),
-                    ct);
+                if (outrasAguardando == 0)
+                    await sleekFlow.EnviarTextoAsync(mensagem.Telefone, "Consulta confirmada. Até breve!", ct);
+                else
+                    await EnviarComBotoesOuTextoAsync(
+                        mensagem.Telefone,
+                        $"Consulta de {Quando(agendamento)} confirmada. {FaltaResponder(outrasAguardando)}",
+                        BotoesDeAcao, ComplementoDosBotoesDeAcao, ct);
                 // Com outra consulta ainda esperando resposta, a etiqueta fica: é ela
                 // que mantém a conversa da confirmação aberta. O job de expiração a
                 // remove se o paciente não responder.
@@ -157,13 +156,15 @@ public sealed class ProcessarRespostaConfirmacaoUseCase(
                 agendamento.MarcarRemarcado();
                 await LiberarOuCancelarAsync(agendamento, "Reagendamento pedido pelo paciente via WhatsApp", ct);
                 // Sem transferência nem etiqueta de recepção: a conversa volta ao menu.
-                await sleekFlow.EnviarTextoAsync(mensagem.Telefone,
-                    outrasAguardando == 0
-                        ? $"Certo! Sua consulta de {Quando(agendamento)} foi liberada. " +
-                          "Para marcar um novo horário, é só escrever por aqui."
-                        : $"Certo! Sua consulta de {Quando(agendamento)} foi liberada. " +
-                          "Falta responder à outra consulta: é só tocar nos botões da mensagem dela.",
-                    ct);
+                if (outrasAguardando == 0)
+                    await sleekFlow.EnviarTextoAsync(mensagem.Telefone,
+                        $"Certo! Sua consulta de {Quando(agendamento)} foi liberada. " +
+                        "Para marcar um novo horário, é só escrever por aqui.", ct);
+                else
+                    await EnviarComBotoesOuTextoAsync(
+                        mensagem.Telefone,
+                        $"Certo! Sua consulta de {Quando(agendamento)} foi liberada. {FaltaResponder(outrasAguardando)}",
+                        BotoesDeAcao, ComplementoDosBotoesDeAcao, ct);
                 if (outrasAguardando == 0)
                     await LiberarEtiquetaAsync(agendamento, mensagem.Telefone, ct);
                 break;
@@ -354,13 +355,8 @@ public sealed class ProcessarRespostaConfirmacaoUseCase(
 
         await EnviarComBotoesOuTextoAsync(
             mensagem.Telefone,
-            "Então o que você deseja fazer?",
-            [
-                new BotaoResposta("confirmar", "Confirmar"),
-                new BotaoResposta("cancelar", "Cancelar"),
-                new BotaoResposta("remarcar", "Reagendar")
-            ],
-            "Responda confirmar, cancelar ou reagendar.", ct);
+            "Neste caso, o que você deseja fazer?",
+            BotoesDeAcao, ComplementoDosBotoesDeAcao, ct);
 
         await logs.AdicionarAsync(new MensagemLog(
             mensagem.Telefone, TipoMensagem.Recebida, null,
@@ -668,12 +664,21 @@ public sealed class ProcessarRespostaConfirmacaoUseCase(
         EnviarComBotoesOuTextoAsync(
             telefone,
             $"{abertura} O que você prefere fazer com a consulta de {Quando(agendamento)}?",
-            [
-                new BotaoResposta("confirmar", "Confirmar"),
-                new BotaoResposta("cancelar", "Cancelar"),
-                new BotaoResposta("remarcar", "Reagendar")
-            ],
-            "Responda confirmar, cancelar ou reagendar.", ct);
+            BotoesDeAcao, ComplementoDosBotoesDeAcao, ct);
+
+    /// <summary>Os três botões de ação, na ordem que a clínica pediu.</summary>
+    private static readonly BotaoResposta[] BotoesDeAcao =
+    [
+        new("confirmar", "Confirmar"),
+        new("remarcar", "Reagendar"),
+        new("cancelar", "Cancelar")
+    ];
+
+    private const string ComplementoDosBotoesDeAcao = "Responda confirmar, reagendar ou cancelar.";
+
+    private static string FaltaResponder(int outras) => outras == 1
+        ? "Falta responder à outra consulta:"
+        : "Faltam as outras consultas:";
 
     /// <summary>
     /// Botões só valem dentro da janela de 24h, que o clique do paciente acabou de

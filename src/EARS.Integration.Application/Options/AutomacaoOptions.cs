@@ -12,8 +12,17 @@ public sealed class AutomacaoOptions
     /// que vêm sem indicação de fuso (ex.: "2025-04-11T15:00:00").</summary>
     public string FusoHorario { get; set; } = "America/Sao_Paulo";
 
-    /// <summary>Cron do disparo de confirmação D-1. Padrão: 17h todos os dias.</summary>
-    public string CronConfirmacao { get; set; } = "0 0 17 * * ?";
+    /// <summary>
+    /// Cron do disparo de confirmação D-1. Padrão: 10h30, de segunda a sexta (segunda a
+    /// quinta confirmam o dia seguinte; a sexta confirma a segunda).
+    /// </summary>
+    public string CronConfirmacao { get; set; } = "0 30 10 ? * MON-FRI";
+
+    /// <summary>
+    /// Segundo disparo, só de sexta-feira, às 8h: a clínica quer a confirmação da segunda
+    /// saindo cedo. Quem já recebeu não recebe de novo às 10h30. Vazio = sem segundo disparo.
+    /// </summary>
+    public string CronConfirmacaoSexta { get; set; } = "0 0 8 ? * FRI";
 
     /// <summary>
     /// Regra de fim de semana do D-1: na sexta-feira o disparo confirma as consultas da
@@ -66,10 +75,10 @@ public sealed class AutomacaoOptions
     /// <summary>
     /// Quanto tempo a etiqueta de agendamento em curso fica no contato depois do
     /// envio da confirmação D-1, quando o paciente não responde. Passado o prazo,
-    /// o job de expiração a remove e o menu volta a abrir. Padrão: 18 horas, o
-    /// bastante para o D-1 das 17h ser respondido até a manhã seguinte.
+    /// o job de expiração a remove e o menu volta a abrir. Padrão: 24 horas, o
+    /// bastante para o D-1 das 10h30 ser respondido até a manhã seguinte.
     /// </summary>
-    public TimeSpan ExpiracaoEtiquetaConfirmacao { get; set; } = TimeSpan.FromHours(18);
+    public TimeSpan ExpiracaoEtiquetaConfirmacao { get; set; } = TimeSpan.FromHours(24);
 
     /// <summary>Teto de tentativas da outbox antes da falha definitiva.</summary>
     public int MaxTentativasOutbox { get; set; } = 8;
