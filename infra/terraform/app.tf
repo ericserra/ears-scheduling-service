@@ -57,6 +57,7 @@ locals {
     "SleekFlow__EtiquetaAgendamentoEmCurso" = var.sleekflow_etiqueta_em_curso
     "SleekFlow__EtiquetaTransferirRecepcao" = var.sleekflow_etiqueta_recepcao
     "SleekFlow__StaffIdRecepcao"          = var.sleekflow_staff_id_recepcao
+    "SleekFlow__ResolverContatoPeloNonoDigito" = tostring(var.sleekflow_resolver_contato)
 
     "Automacao__FusoHorario"              = var.fuso_horario
     "Automacao__LeituraAgendaViaApi"      = tostring(var.leitura_agenda_via_api)

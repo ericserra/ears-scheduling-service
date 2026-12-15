@@ -16,6 +16,7 @@ namespace EARS.Integration.Infrastructure.Clients.SleekFlow;
 /// <item><c>POST /api/message/send/json</c> — texto, botões e template</item>
 /// <item><c>POST /api/contact/addOrUpdate</c> — etiquetas, via addLabels/removeLabels</item>
 /// <item><c>POST /api/whatsapp/reply-window-status</c> — janela de 24h</item>
+/// <item><c>POST /api/contact/search</c> — contato por telefone, com e sem o nono dígito</item>
 /// <item><c>POST /api/conversation/{id}/assignee</c> — atribuição a um staff</item>
 /// </list>
 ///
@@ -33,6 +34,7 @@ public sealed partial class SleekFlowClient(
     private const string RotaEnvio = "api/message/send/json";
     private const string RotaContato = "api/contact/addOrUpdate";
     private const string RotaJanela = "api/whatsapp/reply-window-status";
+    private const string RotaBuscaContato = "api/contact/search";
 
     private readonly SleekFlowOptions _opcoes = options.Value;
 
@@ -155,6 +157,9 @@ public sealed partial class SleekFlowClient(
 
         try
         {
+            if (corpo.GetValueOrDefault("to") is string destino)
+                corpo["to"] = await ResolverDestinoAsync(destino, ct);
+
             var resposta = await http.PostAsJsonAsync(RotaEnvio, corpo, Json, ct);
 
             if (!resposta.IsSuccessStatusCode)
@@ -220,6 +225,8 @@ public sealed partial class SleekFlowClient(
     {
         try
         {
+            telefone = await ResolverDestinoAsync(telefone, ct);
+
             var resposta = await http.PostAsJsonAsync(
                 RotaJanela, new { whatsappPhoneNumbers = new[] { telefone } }, Json, ct);
 
@@ -275,6 +282,121 @@ public sealed partial class SleekFlowClient(
                 return null;
         }
     }
+
+    // -----------------------------------------------------------------------
+    // Contato com ou sem o nono dígito
+    // -----------------------------------------------------------------------
+
+    /// <summary>
+    /// Telefone pelo qual mandar. Com a opção desligada, ou diante de qualquer
+    /// falha da consulta, devolve o telefone recebido, que é o comportamento
+    /// de sempre.
+    /// </summary>
+    private async Task<string> ResolverDestinoAsync(string telefone, CancellationToken ct)
+    {
+        if (!_opcoes.ResolverContatoPeloNonoDigito) return telefone;
+        if (VariacoesDoNonoDigito(telefone).Count < 2) return telefone;
+
+        try
+        {
+            var consulta = await ConsultarContatosAsync(telefone, ct);
+            var escolhido = EscolhaDeContato.Escolher(telefone, consulta);
+
+            if (consulta.Falhou)
+                logger.LogWarning("Busca de contato de {Telefone} falhou ({Detalhe}); enviando pelo telefone do cadastro.", telefone, consulta.Detalhe);
+            else if (escolhido != telefone)
+                logger.LogInformation("Contato de {Telefone} já existe como {Escolhido} na SleekFlow; enviando por ele.", telefone, escolhido);
+
+            return escolhido;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Não foi possível escolher o contato de {Telefone}; enviando pelo telefone do cadastro.", telefone);
+            return telefone;
+        }
+    }
+
+    public async Task<ConsultaDeContatos> ConsultarContatosAsync(string telefone, CancellationToken ct = default)
+    {
+        var achados = new List<ContatoEncontrado>();
+
+        foreach (var numero in VariacoesDoNonoDigito(telefone))
+        {
+            try
+            {
+                // Sem isExactMatch: não sabemos se a SleekFlow guarda "+55..." ou
+                // "55...", e a busca por trecho cobre os dois. O filtro por dígitos
+                // abaixo garante que só entra contato do número pedido.
+                var rota = $"{RotaBuscaContato}?phoneNumber={Uri.EscapeDataString(numero)}&page=1&pageSize=20";
+                var resposta = await http.PostAsJsonAsync(rota, Array.Empty<object>(), Json, ct);
+
+                if (!resposta.IsSuccessStatusCode)
+                {
+                    var erro = Redigir(await resposta.Content.ReadAsStringAsync(ct));
+                    return new ConsultaDeContatos(telefone, true, $"{(int)resposta.StatusCode}: {erro}", achados);
+                }
+
+                achados.AddRange(LerContatos(await resposta.Content.ReadAsStringAsync(ct), numero));
+            }
+            catch (Exception ex)
+            {
+                return new ConsultaDeContatos(telefone, true, ex.Message, achados);
+            }
+        }
+
+        return new ConsultaDeContatos(telefone, false, null, achados);
+    }
+
+    /// <summary>
+    /// A resposta documentada é uma lista de contatos, mas o exemplo da mesma
+    /// página mostra <c>{ results: [...] }</c>; aceitamos as duas formas e
+    /// nomes de campo em qualquer caixa.
+    /// </summary>
+    private static IEnumerable<ContatoEncontrado> LerContatos(string corpo, string numeroPedido)
+    {
+        using var doc = JsonDocument.Parse(corpo);
+        var raiz = doc.RootElement;
+
+        if (raiz.ValueKind == JsonValueKind.Object)
+        {
+            var lista = Campo(raiz, "results");
+            if (lista is not { ValueKind: JsonValueKind.Array }) yield break;
+            raiz = lista.Value;
+        }
+
+        if (raiz.ValueKind != JsonValueKind.Array) yield break;
+
+        foreach (var item in raiz.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object) continue;
+
+            var telefone = new string((Texto(item, "phoneNumber") ?? string.Empty).Where(char.IsDigit).ToArray());
+            if (telefone != numeroPedido) continue;
+
+            yield return new ContatoEncontrado(
+                Texto(item, "id") ?? string.Empty,
+                telefone,
+                Data(item, "lastContactedFromUser"),
+                Data(item, "lastContactedFromCompany"));
+        }
+    }
+
+    private static JsonElement? Campo(JsonElement objeto, string nome)
+    {
+        foreach (var prop in objeto.EnumerateObject())
+            if (prop.Name.Equals(nome, StringComparison.OrdinalIgnoreCase))
+                return prop.Value;
+        return null;
+    }
+
+    private static string? Texto(JsonElement objeto, string nome) =>
+        Campo(objeto, nome) is { ValueKind: JsonValueKind.String } v ? v.GetString() : null;
+
+    private static DateTimeOffset? Data(JsonElement objeto, string nome) =>
+        DateTimeOffset.TryParse(Texto(objeto, nome), System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.AssumeUniversal, out var data)
+            ? data
+            : null;
 
     // -----------------------------------------------------------------------
     // Etiquetas e transferência

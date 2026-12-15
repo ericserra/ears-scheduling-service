@@ -45,6 +45,13 @@ public interface ISleekFlowClient
     Task<bool?> JanelaDe24hAbertaAsync(string telefone, CancellationToken ct = default);
 
     /// <summary>
+    /// Procura na SleekFlow os contatos do telefone, com e sem o nono dígito.
+    /// Só consulta; serve ao envio (para escolher a grafia certa) e ao
+    /// diagnóstico administrativo.
+    /// </summary>
+    Task<ConsultaDeContatos> ConsultarContatosAsync(string telefone, CancellationToken ct = default);
+
+    /// <summary>
     /// Aplica a etiqueta que impede o menu do Flow Builder de reabrir enquanto
     /// o agendamento está em curso.
     /// </summary>

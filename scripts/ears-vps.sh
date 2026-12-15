@@ -29,6 +29,7 @@ Logs (minutos opcional, padrão 20)
   ears_transferencias [min]        por que o bot mandou para a recepção
   ears_amplimed_erro [min]         recusas do cadastrar-agendamento (traz "campos enviados")
   ears_envios [min]                envios ao SleekFlow
+  ears_contato TEL                 contatos da SleekFlow com e sem o 9 e por qual o envio sairia (não envia nada)
 Agenda e disparo D-1  (dia no formato AAAA-MM-DD)
   ears_sync DIA                    sincroniza a agenda do dia e lista descartados
   ears_simular DIA                 simula o disparo geral (não envia nada)
@@ -57,6 +58,7 @@ ears_logs()           { docker logs ears-api --since "${1:-20}m" 2>&1 | tail -15
 ears_erros()          { docker logs ears-api --since "${1:-20}m" 2>&1 | grep -E "\[(WRN|ERR|FTL)\]" -A12 | tail -120; }
 ears_transferencias() { docker logs ears-api --since "${1:-20}m" 2>&1 | grep -E "Transferindo|Falha ao processar a conversa|urgência" -B2 -A12 | tail -80; }
 ears_amplimed_erro()  { docker logs ears-api --since "${1:-20}m" 2>&1 | grep "cadastrar-agendamento falhou"; }
+ears_contato()        { curl -s -H "X-Api-Key: $ADMIN_KEY" "$EARS_API/admin/sleekflow/contato?telefone=$1" | _json; }
 ears_envios()         { docker logs ears-api --since "${1:-20}m" 2>&1 | grep -iE "sleekflow|template|Etiquetas" | tail -60; }
 
 _post() { curl -s -X POST -H "X-Api-Key: $ADMIN_KEY" "$1" | _json; }

@@ -154,6 +154,14 @@ public sealed class SleekFlowOptions
     /// </summary>
     public string StaffIdRecepcao { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Antes de cada envio, procura na SleekFlow o contato do telefone com e
+    /// sem o nono dígito e manda pela grafia que já existe, para não abrir uma
+    /// conversa nova ao lado da que a clínica já tem. Qualquer falha na
+    /// consulta mantém o envio pelo telefone do cadastro. Padrão false.
+    /// </summary>
+    public bool ResolverContatoPeloNonoDigito { get; set; }
+
     /// <summary>Marcadores analíticos anexados a cada envio.</summary>
     public List<string> TagsAnaliticas { get; set; } = ["motor-strenos"];
 }

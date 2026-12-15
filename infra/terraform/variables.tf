@@ -381,6 +381,18 @@ variable "sleekflow_staff_id_recepcao" {
   default     = ""
 }
 
+variable "sleekflow_resolver_contato" {
+  description = <<-TXT
+    Antes de cada envio, procura na SleekFlow o contato do paciente com e sem
+    o nono dígito e manda pela grafia que já existe, para não abrir uma
+    conversa nova ao lado da que a clínica já tem. Qualquer falha na consulta
+    mantém o envio pelo telefone do cadastro. Confira antes com
+    GET /admin/sleekflow/contato?telefone=... (ears_contato).
+  TXT
+  type    = bool
+  default = false
+}
+
 variable "sleekflow_webhook_secret" {
   description = <<-TXT
     Segredo compartilhado que o serviço confere no webhook.

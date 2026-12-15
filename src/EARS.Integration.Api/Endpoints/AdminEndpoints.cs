@@ -351,6 +351,31 @@ public static class AdminEndpoints
         })
         .WithSummary("Exercita a credencial do SleekFlow sem depender da Amplimed. apenasJanela=true consulta sem enviar.");
 
+        grupo.MapGet("/sleekflow/contato", async (
+            string telefone,
+            ISleekFlowClient sleekFlow,
+            IOptions<SleekFlowOptions> opcoes,
+            CancellationToken ct) =>
+        {
+            if (!Telefone.TryCreate(telefone, out var destino) || destino is null)
+                return Results.BadRequest(new { erro = "Telefone inválido. Use DDI e DDD, ex.: 5551999998888." });
+
+            // Só consulta, não manda nada: mostra quais contatos a SleekFlow tem
+            // para as duas grafias do número e por qual delas o envio sairia.
+            var consulta = await sleekFlow.ConsultarContatosAsync(destino.Value, ct);
+
+            return Results.Ok(new
+            {
+                telefone = destino.Value,
+                resolverContatoLigado = opcoes.Value.ResolverContatoPeloNonoDigito,
+                falhou = consulta.Falhou,
+                detalhe = consulta.Detalhe,
+                enviariaPara = EscolhaDeContato.Escolher(destino.Value, consulta),
+                contatos = consulta.Contatos,
+            });
+        })
+        .WithSummary("Diagnóstico: contatos da SleekFlow para o telefone, com e sem o nono dígito. Não envia nada.");
+
         grupo.MapGet("/prontidao", (IProntidaoIntegracao prontidao) => Results.Ok(new
         {
             pronta = prontidao.Pronta,

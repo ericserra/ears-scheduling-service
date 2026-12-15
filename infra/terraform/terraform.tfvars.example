@@ -88,6 +88,9 @@ sleekflow_etiqueta_em_curso = "agendamento em curso"
 # etiqueta, que dispara um fluxo no Flow Builder.
 sleekflow_etiqueta_recepcao = "transferir-recepcao"
 # sleekflow_staff_id_recepcao = ""
+# Manda pelo contato que já existe na SleekFlow (com ou sem o nono dígito).
+# Confira antes com ears_contato TELEFONE.
+# sleekflow_resolver_contato = true
 
 # --- Banco -----------------------------------------------------------------
 # Deixe comentado para o Terraform gerar a senha.
