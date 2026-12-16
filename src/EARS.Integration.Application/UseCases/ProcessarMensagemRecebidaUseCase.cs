@@ -444,15 +444,47 @@ public sealed class ProcessarMensagemRecebidaUseCase(
 
         var locais = await pacientes.ListarPorNomeEDataNascimentoAsync(nome, nascimento, ct);
 
-        if (locais.Count == 1)
+        // Espelho com CPF, ou já vinculado ao cadastro da Amplimed, é confiável:
+        // o idUnico dele aponta para o paciente certo. Espelho sem CPF e sem
+        // vínculo nasceu de um agendamento em que a Amplimed não tinha como casar
+        // o paciente, e nada garante que o idUnico dele caia no cadastro que a
+        // pessoa tem de verdade. Confiar nele sem conferir fixa o paciente no
+        // cadastro errado para sempre.
+        var confiaveis = locais.Where(EspelhoConfiavel).ToList();
+
+        if (confiaveis.Count == 1)
         {
-            conversa.VincularPaciente(locais[0].Id);
+            conversa.VincularPaciente(confiaveis[0].Id);
             await OfertarHorariosAsync(conversa, ct);
             return;
         }
 
-        if (locais.Count > 1)
+        if (confiaveis.Count > 1 || locais.Count > 1)
         {
+            await PedirCpfAsync(conversa, ct);
+            return;
+        }
+
+        if (locais.Count == 1)
+        {
+            var espelho = locais[0];
+
+            var candidatos = (await pacientesClient.ListarAsync(new FiltroPacientes(Nome: nome, Pagina: 1), ct))
+                .Where(p => p.DataNascimento == nascimento)
+                .Where(p => !string.Equals(p.CodReferencia, espelho.CodReferencia, StringComparison.Ordinal))
+                .ToList();
+
+            // Só há o nosso próprio cadastro (ou nenhum): o espelho é o paciente.
+            if (candidatos.Count == 0)
+            {
+                conversa.VincularPaciente(espelho.Id);
+                await OfertarHorariosAsync(conversa, ct);
+                return;
+            }
+
+            logger.LogInformation(
+                "Espelho local de {Nome} sem CPF e sem vínculo, e a Amplimed tem {Total} outro(s) cadastro(s) com o mesmo nome e nascimento; pedindo CPF.",
+                nome, candidatos.Count);
             await PedirCpfAsync(conversa, ct);
             return;
         }
@@ -481,6 +513,9 @@ public sealed class ProcessarMensagemRecebidaUseCase(
 
         await OfertarHorariosAsync(conversa, ct);
     }
+
+    private static bool EspelhoConfiavel(Paciente paciente) =>
+        !string.IsNullOrWhiteSpace(paciente.Cpf) || paciente.CodReferenciaVinculado;
 
     private async Task PedirCpfAsync(Conversa conversa, CancellationToken ct)
     {
